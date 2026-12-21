@@ -71,7 +71,7 @@ struct CloudFoldersTests {
     }
 
     @Test func downloadingAFolderAsksForEachThingInItThatIsOnlyInTheCloud() throws {
-        let tree = try TestTree("folder/a", "folder/cloud b", "folder/deep/cloud c", "folder/cloud deep/d", "folder/link -> ../cloud other",
+        let tree = try TestTree("folder/a", "folder/cloud b", "folder/deep/cloud c", "folder/cloud deep/cloud d", "folder/link -> ../cloud other",
                                 "cloud other", "folder2/cloud c")
         let before = tree.snapshot()
         // Chosen along with something in it, the folder is asked for once.

@@ -2358,8 +2358,8 @@
   },
   {
     "file": "Strata/Model/CloudActions.swift",
-    "find": "            guard status.isRemovable else { return nil }\n",
-    "replace": "",
+    "find": "            guard status.isRemovable else { return nil }",
+    "replace": "            guard status != .cloudOnly else { return nil }",
     "rule": "Remove Download evicts what's still uploading",
     "tests": "DeleteScopeTests/removeDownload"
   },
@@ -15796,7 +15796,7 @@
     "find": "                        guard visit(path) else { return }\n                    } else if info",
     "replace": "                        guard visit(path) else { return }\n                        if info.st_mode & S_IFMT == S_IFDIR { folders.append(path) }\n                    } else if info",
     "rule": "Looking through a folder lists one that is only in the cloud, which downloads it",
-    "tests": "CloudFoldersTests/downloadingAFolderAsksForEach|CloudFoldersTests/aFolderIsInBothPlaces"
+    "tests": "CloudFoldersTests/downloadingAFolderAsksForEach"
   },
   {
     "file": "Strata/Browser/CloudTransfers.swift",
