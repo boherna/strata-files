@@ -197,6 +197,9 @@ private struct GeneralSettings: View {
                 PrefToggle(title: "Show hidden files", caption: "Also ⇧⌘. in any window.",
                            get: { preferences.showHidden }, set: { preferences.showHidden = $0 },
                            updates: browsingChanges).settingAnchor(.hiddenFiles)
+                PrefToggle(title: "Dim ignored files", caption: "Files that Git ignores look faded.",
+                           get: { preferences.dimsIgnoredFiles }, set: { preferences.dimsIgnoredFiles = $0 },
+                           updates: preferences.notifications.publisher(for: .dimsIgnoredFilesChanged, object: preferences)).settingAnchor(.dimIgnoredFiles)
                 PrefToggle(title: "Keep folders on top", caption: nil,
                            get: { preferences.foldersFirst }, set: { preferences.foldersFirst = $0 },
                            updates: browsingChanges).settingAnchor(.foldersFirst)
@@ -242,9 +245,6 @@ private struct GeneralSettings: View {
                            caption: "Shows each file’s status, the branch in the path bar and the Git card in the inspector. Turned off, Strata Files never runs git, and project cleanup offers nothing, since it can’t tell what git tracks.",
                            get: { preferences.gitIntegration }, set: { preferences.gitIntegration = $0 },
                            updates: preferences.notifications.publisher(for: .gitIntegrationChanged, object: preferences)).settingAnchor(.gitIntegration)
-                PrefToggle(title: "Dim ignored files", caption: "Files that Git ignores look faded.",
-                           get: { preferences.dimsIgnoredFiles }, set: { preferences.dimsIgnoredFiles = $0 },
-                           updates: preferences.notifications.publisher(for: .dimsIgnoredFilesChanged, object: preferences)).settingAnchor(.dimIgnoredFiles)
             }
             Section("Dock") {
                 PrefToggle(title: "Search box in the Dock",

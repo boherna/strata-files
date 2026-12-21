@@ -1,13 +1,14 @@
 import AppKit
 import StrataModel
 
-/// The sidebar owns the feeds. Only a visible popover observes their snapshots.
+/// The files iCloud is downloading and uploading. The sidebar owns the feeds, and only a visible popover observes their
+/// snapshots and has the folders of missing files looked for.
 final class CloudTransfersList: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     private let transfers: CloudTransfers
     private(set) var files: [CloudTransfer] = []
     let table = NSTableView()
     let heading = NSTextField(labelWithString: "")
-    let note = NSTextField(wrappingLabelWithString: String(localized: "Only activity reported for open iCloud folders is shown."))
+    let note = NSTextField(labelWithString: "")
     private let scroll = NSScrollView()
     private var height: NSLayoutConstraint?
     private var isListing = false
@@ -54,7 +55,6 @@ final class CloudTransfersList: NSViewController, NSTableViewDataSource, NSTable
             stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 12),
             stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
             scroll.widthAnchor.constraint(equalToConstant: 340), height,
-            note.widthAnchor.constraint(equalTo: scroll.widthAnchor),
             heading.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor),
         ])
         view = root
@@ -66,6 +66,7 @@ final class CloudTransfersList: NSViewController, NSTableViewDataSource, NSTable
         guard !isListing else { return }
         isListing = true
         NotificationCenter.default.addObserver(self, selector: #selector(update), name: CloudTransfers.changed, object: transfers)
+        transfers.beginListing()
         update()
     }
 
@@ -74,11 +75,15 @@ final class CloudTransfersList: NSViewController, NSTableViewDataSource, NSTable
         guard isListing else { return }
         isListing = false
         NotificationCenter.default.removeObserver(self, name: CloudTransfers.changed, object: transfers)
+        transfers.endListing()
     }
 
     @objc func update() {
         let snapshot = transfers.snapshot
         heading.stringValue = Self.summary(snapshot)
+        note.stringValue = snapshot.isSearching ? String(localized: "Searching…")
+            : String(localized: "\(snapshot.waiting) more waiting", comment: "plural")
+        note.isHidden = snapshot.waiting == 0
         let old = files
         files = snapshot.files
         guard old.map(\.id) == files.map(\.id) else {
@@ -106,6 +111,7 @@ final class CloudTransfersList: NSViewController, NSTableViewDataSource, NSTable
         let cell = tableView.makeView(withIdentifier: identifier, owner: nil) as? CloudTransferCell ?? CloudTransferCell()
         cell.identifier = identifier
         cell.show(files[row], drive: transfers.drive)
+        cell.onStop = { [transfers] in transfers.stopDownload(of: $0) }
         return cell
     }
 }
@@ -119,6 +125,10 @@ final class CloudTransferCell: NSTableCellView {
     let name = NSTextField(labelWithString: "")
     let detail = NSTextField(labelWithString: "")
     let bar = NSProgressIndicator()
+    let stopButton = NSButton()
+    var onStop: ((URL) -> Void)?
+    private var url: URL?
+    private var textBeforeButton: NSLayoutConstraint?
 
     init() {
         super.init(frame: .zero)
@@ -131,13 +141,27 @@ final class CloudTransferCell: NSTableCellView {
         bar.isIndeterminate = false
         bar.controlSize = .small
         bar.maxValue = 1
-        for view in [icon, name, detail, bar] {
+        let stop = String(localized: "Stop")
+        stopButton.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: stop)
+        stopButton.toolTip = stop
+        stopButton.isBordered = false
+        stopButton.contentTintColor = .secondaryLabelColor
+        stopButton.target = self
+        stopButton.action = #selector(stopClicked)
+        for view in [icon, name, detail, bar, stopButton] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         for field in [name, detail] { field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
+        let textToEdge = bar.trailingAnchor.constraint(equalTo: trailingAnchor)
+        textToEdge.priority = .defaultHigh
+        textBeforeButton = bar.trailingAnchor.constraint(equalTo: stopButton.leadingAnchor, constant: -8)
         NSLayoutConstraint.activate([
-            bar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            textToEdge,
+            stopButton.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stopButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stopButton.widthAnchor.constraint(equalToConstant: 20),
+            stopButton.heightAnchor.constraint(equalToConstant: 20),
             icon.leadingAnchor.constraint(equalTo: leadingAnchor),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: 18),
@@ -155,7 +179,14 @@ final class CloudTransferCell: NSTableCellView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { return nil }
 
+    @objc private func stopClicked() {
+        if let url { onStop?(url) }
+    }
+
     func show(_ file: CloudTransfer, drive: URL) {
+        url = file.url
+        stopButton.isHidden = !file.canStop
+        textBeforeButton?.isActive = file.canStop
         let action = file.isUpload ? String(localized: "Uploading", comment: "Cloud status of an item")
             : String(localized: "Downloading", comment: "Cloud status of an item")
         icon.image = NSImage(systemSymbolName: file.isUpload ? "arrow.up.circle" : "arrow.down.circle", accessibilityDescription: action)

@@ -23,8 +23,32 @@ import Testing
 
     private let home = URL(filePath: "/strata-cloud-fixture", directoryHint: .isDirectory)
     private var drive: URL { CloudFolders.iCloudDrive(in: home) }
+    /// Where macOS publishes the total for all of iCloud.
+    private var container: URL { drive.deletingLastPathComponent() }
     private var movies: URL { drive.appending(path: "Movies", directoryHint: .isDirectory) }
     private var photos: URL { drive.appending(path: "Photos", directoryHint: .isDirectory) }
+
+    private actor Searches {
+        private(set) var count = 0
+        private let folders: [URL]
+        init(_ folders: [URL]) { self.folders = folders }
+        func find() -> [URL] { count += 1; return folders }
+    }
+
+    private func total(_ completed: Int64, of size: Int64, files: Int, finished: Int = 0, kind: Progress.FileOperationKind = .downloading) -> Progress {
+        let progress = Progress(parent: nil, userInfo: [.fileTotalCountKey: files, .fileCompletedCountKey: finished, .fileOperationKindKey: kind])
+        progress.totalUnitCount = size
+        progress.completedUnitCount = completed
+        return progress
+    }
+
+    private func wait(_ condition: () -> Bool) async throws -> Bool {
+        for _ in 0..<250 {
+            if condition() { return true }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
 
     private func file(_ url: URL, _ completed: Int64 = 1, of total: Int64 = 4,
                       kind: Progress.FileOperationKind = .downloading) -> Progress {
@@ -55,14 +79,14 @@ import Testing
         #expect(publisher.followed.isEmpty)
         first.viewDidAppear()
         first.viewDidAppear()
-        #expect(publisher.followed == [drive, movies])
+        #expect(publisher.followed == [container, drive, movies])
         second.viewDidAppear()
-        #expect(publisher.followed == [drive, movies, photos])
+        #expect(publisher.followed == [container, drive, movies, photos])
         second.viewDidDisappear()
-        #expect(publisher.followed == [drive, movies])
+        #expect(publisher.followed == [container, drive, movies])
         first.visibleFolders = { [photos] in [photos] }
         first.updateCloudActivity()
-        #expect(publisher.followed == [drive, photos])
+        #expect(publisher.followed == [container, drive, photos])
         first.stopBackgroundWork()
         first.viewDidAppear()
         #expect(publisher.followed.isEmpty)
@@ -73,6 +97,7 @@ import Testing
         let tree = try TestTree("Library/Mobile Documents/com~apple~CloudDocs/Studio/Print/Plan.txt")
         let home = tree.root.lexicallyStandardized, publisher = Publisher()
         let drive = CloudFolders.iCloudDrive(in: home)
+        let container = drive.deletingLastPathComponent()
         let studio = drive.appending(path: "Studio", directoryHint: .isDirectory)
         let printFolder = studio.appending(path: "Print", directoryHint: .isDirectory)
         let environment = try IndependentEnvironment(cloudFolders: { [CloudFolder(url: drive, title: "iCloud Drive")] },
@@ -84,18 +109,18 @@ import Testing
         await sidebar.cloudRead?.value
         sidebar.viewDidAppear()
         await browser.directoryReads.task?.value
-        #expect(publisher.followed == [drive, studio])
+        #expect(publisher.followed == [container, drive, studio])
         let node = try #require(browser.node(for: printFolder))
         browser.outlineView.expandItem(node)
-        #expect(publisher.followed == [drive, studio, printFolder])
+        #expect(publisher.followed == [container, drive, studio, printFolder])
         browser.outlineView.collapseItem(node)
-        #expect(publisher.followed == [drive, studio])
+        #expect(publisher.followed == [container, drive, studio])
         browser.setMode(.columns, remember: false)
         browser.columns.select([printFolder], scroll: false)
-        #expect(publisher.followed == [drive, studio, printFolder])
+        #expect(publisher.followed == [container, drive, studio, printFolder])
         window.navigate(to: home)
         await browser.directoryReads.task?.value
-        #expect(publisher.followed == [drive])
+        #expect(publisher.followed == [container, drive])
     }
 
     @Test func subscriptionLimitAppliesAcrossWindowsAndReleasesEvenWithoutDisappearance() throws {
@@ -105,11 +130,11 @@ import Testing
         var second: CloudTransfers.Observation? = transfers.observe()
         first?.display([home, movies, drive, movies, drive.appending(path: "../Outside"),
                         URL(filePath: drive.path + "-Other"), try #require(URL(string: "https://example.com/"))])
-        #expect(publisher.followed == [drive, movies])
+        #expect(publisher.followed == [container, drive, movies])
         second?.display((0...CloudTransfers.folderLimit).map { photos.appending(path: String($0), directoryHint: .isDirectory) })
-        #expect(publisher.followed.count == CloudTransfers.folderLimit)
+        #expect(publisher.followed.count == CloudTransfers.folderLimit + 1)
         second = nil
-        #expect(publisher.followed == [drive, movies])
+        #expect(publisher.followed == [container, drive, movies])
         first = nil
         #expect(publisher.followed.isEmpty)
     }
@@ -170,7 +195,7 @@ import Testing
         #expect(!transfers.snapshot.isActive)
     }
 
-    @Test func publicationsAtOnePathStayIndependentAndReadOnly() throws {
+    @Test func eachFileAndDirectionIsOneRowAndClosingTheListChangesNoTransfer() throws {
         let publisher = Publisher(), schedule = ControlledUpdates()
         let transfers = CloudTransfers(drive: drive, subscribe: publisher.subscribe, schedule: schedule.schedule)
         let view = transfers.observe()
@@ -190,7 +215,6 @@ import Testing
         #expect(list.heading.stringValue.contains(String(localized: "Uploading")))
         let cell = try #require(list.tableView(list.table, viewFor: nil, row: 0) as? CloudTransferCell)
         #expect(cell.name.stringValue == "Trip.m4v" && cell.detail.stringValue.contains("Movies"))
-        #expect(!cell.subviews.contains { $0 is NSButton })
         key()
         schedule.deliverAll()
         #expect(list.files.count == 2)
@@ -263,6 +287,144 @@ import Testing
         let cell = CloudTransferCell()
         cell.show(row, drive: drive)
         #expect(row.amount == nil && cell.bar.isHidden)
+    }
+
+    @Test func theToolsListGivesFoldersInsideTheDriveOnly() {
+        let status = """
+        1 containers matching 'com.apple.CloudDocs'
+            \u{1b}[4mClient Truth Unclean Items:\u{1b}[0m
+            Under \u{1b}[1m/Work/Videos\u{1b}[0m
+                r:1 n:"T{2}p.m4v" Under /not/a/folder
+            Under /Work/Videos
+            Under /Desktop
+            Under /../../etc
+            Under /
+        """
+        #expect(CloudTransfers.folders(in: status, drive: drive).map(\.path)
+            == [drive.path + "/Work/Videos", drive.path + "/Desktop", drive.path])
+        #expect(CloudTransfers.folders(in: "", drive: drive).isEmpty)
+    }
+
+    @Test func theTotalForAllOfICloudShowsWithoutLookingForItsFiles() async throws {
+        let publisher = Publisher(), schedule = ControlledUpdates(), searches = Searches([movies])
+        let transfers = CloudTransfers(drive: drive, subscribe: publisher.subscribe, findFolders: { _ in await searches.find() },
+                                       schedule: schedule.schedule)
+        #expect(publisher.followed.isEmpty)
+        let view = transfers.observe()
+        defer { withExtendedLifetime(view) {} }
+        view.display([])
+        #expect(publisher.followed == [container, drive])
+        let end = try publisher.publish(total(25, of: 100, files: 2), at: container)
+        schedule.deliverAll()
+        #expect(transfers.snapshot.isActive && transfers.snapshot.isDownloading && !transfers.snapshot.isUploading)
+        #expect(transfers.snapshot.amount?.fraction == 0.25 && transfers.snapshot.waiting == 2 && transfers.snapshot.files.isEmpty)
+        #expect(transfers.search == nil)
+        #expect(await searches.count == 0)
+        end()
+        schedule.deliverAll()
+        #expect(!transfers.snapshot.isActive)
+    }
+
+    @Test func theOpenListFindsFilesInClosedFoldersAndLetsThemGoWhenItCloses() async throws {
+        let publisher = Publisher(), schedule = ControlledUpdates(), searches = Searches([movies])
+        let transfers = CloudTransfers(drive: drive, subscribe: publisher.subscribe, findFolders: { _ in await searches.find() },
+                                       delay: { _ in try? await Task.sleep(for: .seconds(3600)) }, schedule: schedule.schedule)
+        let view = transfers.observe()
+        defer { withExtendedLifetime(view) {} }
+        view.display([])
+        try publisher.publish(total(10, of: 100, files: 3, finished: 1), at: container)
+        try publisher.publish(total(5, of: 100, files: 2, kind: .uploading), at: container)
+        schedule.deliverAll()
+        let list = CloudTransfersList(transfers: transfers)
+        _ = list.view
+        list.viewWillAppear()
+        #expect(transfers.snapshot.isSearching && !list.note.isHidden && list.note.stringValue == String(localized: "Searching…"))
+        #expect(try await wait { publisher.followed.contains(movies) })
+        try publisher.publish(file(movies.appending(path: "Trip.m4v")), at: movies)
+        try publisher.publish(file(movies.appending(path: "Home Video.mov"), 3, kind: .uploading), at: movies)
+        schedule.deliverAll()
+        #expect(list.files.map(\.url.lastPathComponent) == ["Home Video.mov", "Trip.m4v"] && list.files.map(\.isUpload) == [true, false])
+        // The totals cover the files too, so they alone are the amount.
+        #expect(transfers.snapshot.amount == CloudTransfer.Amount(completed: 15, total: 200))
+        let waiting = 2
+        #expect(transfers.snapshot.waiting == waiting && list.note.stringValue == String(localized: "\(waiting) more waiting", comment: "plural"))
+        #expect(await searches.count == 1)
+        list.viewDidDisappear()
+        #expect(publisher.followed == [container, drive] && transfers.search == nil)
+        schedule.deliverAll()
+        #expect(transfers.snapshot.files.isEmpty && transfers.snapshot.isActive)
+    }
+
+    @Test func stopCancelsOnlyTheDownloadItIsOn() throws {
+        let publisher = Publisher(), schedule = ControlledUpdates()
+        let transfers = CloudTransfers(drive: drive, subscribe: publisher.subscribe, schedule: schedule.schedule)
+        let view = transfers.observe()
+        defer { withExtendedLifetime(view) {} }
+        view.display([movies])
+        let first = file(movies.appending(path: "1.mov")), second = file(movies.appending(path: "2.mov"))
+        let fixed = file(movies.appending(path: "3.mov")), upload = file(movies.appending(path: "4.mov"), kind: .uploading)
+        fixed.isCancellable = false
+        for progress in [first, second, fixed, upload] { try publisher.publish(progress, at: movies) }
+        schedule.deliverAll()
+        let list = CloudTransfersList(transfers: transfers)
+        _ = list.view
+        list.viewWillAppear()
+        try #require(list.files.count == 4)
+        func cell(_ row: Int) throws -> CloudTransferCell {
+            let cell = try #require(list.tableView(list.table, viewFor: nil, row: row) as? CloudTransferCell)
+            cell.frame = NSRect(x: 0, y: 0, width: 340, height: 46)
+            cell.layoutSubtreeIfNeeded()
+            return cell
+        }
+        #expect(try (0..<4).map { try cell($0).stopButton.isHidden } == [false, false, true, true])
+        #expect(try cell(1).bar.frame.maxX < cell(1).stopButton.frame.minX && cell(3).bar.frame.maxX > cell(1).bar.frame.maxX)
+        try cell(1).stopButton.performClick(nil)
+        #expect([first, second, fixed, upload].map(\.isCancelled) == [false, true, false, false])
+        #expect(list.files.map(\.url.lastPathComponent) == ["1.mov", "3.mov", "4.mov"])
+        for name in ["3.mov", "4.mov", "gone.mov"] { transfers.stopDownload(of: movies.appending(path: name)) }
+        #expect(!fixed.isCancelled && !upload.isCancelled && !first.isCancelled)
+        list.viewDidDisappear()
+    }
+
+    @Test func aTotalPublishedTwiceCountsOnce() throws {
+        let publisher = Publisher(), schedule = ControlledUpdates()
+        let transfers = CloudTransfers(drive: drive, subscribe: publisher.subscribe, schedule: schedule.schedule)
+        let view = transfers.observe()
+        defer { withExtendedLifetime(view) {} }
+        view.display([])
+        let end = try publisher.publish(total(40, of: 100, files: 3, kind: .uploading), at: container)
+        try publisher.publish(total(41, of: 100, files: 3, kind: .uploading), at: container)
+        try publisher.publish(total(10, of: 50, files: 1), at: container)
+        schedule.deliverAll()
+        #expect(transfers.snapshot.amount == CloudTransfer.Amount(completed: 51, total: 150))
+        #expect(transfers.snapshot.waiting == 4 && transfers.snapshot.isUploading && transfers.snapshot.isDownloading)
+        end()
+        schedule.deliverAll()
+        #expect(transfers.snapshot.amount == CloudTransfer.Amount(completed: 51, total: 150) && transfers.snapshot.waiting == 4)
+    }
+
+    @Test func searchesGrowFurtherApartAndStopOnceEveryFileIsKnown() async throws {
+        let publisher = Publisher(), schedule = ControlledUpdates(), searches = Searches([movies])
+        let (waits, delays) = AsyncStream<(Duration, CheckedContinuation<Void, Never>)>.makeStream()
+        let transfers = CloudTransfers(drive: drive, subscribe: publisher.subscribe, findFolders: { _ in await searches.find() },
+                                       delay: { duration in await withCheckedContinuation { delays.yield((duration, $0)) } }, schedule: schedule.schedule)
+        let view = transfers.observe()
+        defer { withExtendedLifetime(view) {} }
+        view.display([])
+        try publisher.publish(total(0, of: 4, files: 1), at: container)
+        transfers.beginListing()
+        var pending = waits.makeAsyncIterator()
+        let first = try #require(await pending.next())
+        first.1.resume()
+        let second = try #require(await pending.next())
+        #expect(second.0 == first.0 * 2)
+        try publisher.publish(file(movies.appending(path: "Trip.m4v")), at: movies)
+        schedule.deliverAll()
+        #expect(transfers.snapshot.waiting == 0)
+        second.1.resume()
+        #expect(try await wait { transfers.search == nil })
+        #expect(await searches.count == 2)
+        transfers.endListing()
     }
 
     @Test func thePieIsOneFaintShade() throws {

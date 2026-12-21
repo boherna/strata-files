@@ -42,7 +42,7 @@ import Synchronization
         }
     }
 
-    @Test func shownChildrenInformTheFolderWithoutWalkingItOrRacingAParentRefresh() async throws {
+    @Test func shownChildrenInformTheFolderAtOnceWithoutRacingAParentRefresh() async throws {
         let outer = URL(fileURLWithPath: "/cloud"), folder = outer.appending(path: "folder"), other = outer.appending(path: "other")
         let missing = folder.appending(path: "a"), moving = folder.appending(path: "b"), gate = HeldCloudReads()
         var started = gate.started.makeAsyncIterator()
@@ -67,7 +67,59 @@ import Synchronization
         #expect(store.status(for: folder) == .folder)
         try await gate.finish(3, statuses: [folder.path: .folder, other.path: .downloaded]); await parent.value
         #expect(store.status(for: folder) == .folder && store.status(for: other) == .downloaded)
-        #expect(await gate.count == 5)
+        // What it holds changed, so the folder alone is read once more.
+        #expect(await started.next() == [folder.path])
+        #expect(await gate.count == 6)
+        try await gate.finish(5, statuses: [folder.path: .downloaded])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFolderIsReadAgainWhereItsListedOnceWhatItHoldsChanges() async throws {
+        let outer = URL(fileURLWithPath: "/cloud"), folder = outer.appending(path: "folder"), other = outer.appending(path: "other")
+        let file = folder.appending(path: "file"), gate = HeldCloudReads()
+        var started = gate.started.makeAsyncIterator()
+        let store = CloudStore(reader: { urls, _ in await gate.read(urls) })
+        let listed = try #require(store.load(paths: [folder, other].map(\.path), in: outer))
+        #expect(await started.next() == [folder, other].map(\.path))
+        try await gate.finish(0, statuses: [folder.path: .partlyDownloaded, other.path: .downloaded]); await listed.value
+        // Its first listing is news of nothing: only a change is.
+        let inside = try #require(store.load(paths: [file.path], in: folder))
+        #expect(await started.next() == [file.path])
+        try await gate.finish(1, statuses: [file.path: .cloudOnly]); await inside.value
+        #expect(await gate.count == 2)
+        let (changes, signal) = AsyncStream<Void>.makeStream()
+        var changed = changes.makeAsyncIterator()
+        let observer = NotificationCenter.default.addObserver(forName: .cloudStatusChanged, object: store, queue: nil) { _ in signal.yield(()) }
+        defer { NotificationCenter.default.removeObserver(observer); signal.finish() }
+        store.refresh([folder])
+        #expect(await started.next() == [file.path])
+        try await gate.finish(2, statuses: [file.path: .downloaded])
+        _ = await changed.next()
+        #expect(await started.next() == [folder.path])
+        try await gate.finish(3, statuses: [folder.path: .downloaded])
+        _ = await changed.next()
+        #expect([folder, other, file].map { store.status(for: $0) } == [.downloaded, .downloaded, .downloaded])
+    }
+
+    @Test func aFolderReadAfterItsItemsWereListedShowsWhatThatReadFound() async throws {
+        let root = URL(fileURLWithPath: "/cloud"), branch = root.appending(path: "branch"), folder = branch.appending(path: "folder")
+        let file = folder.appending(path: "file"), isHere = Mutex(false)
+        let store = CloudStore { paths, _ in
+            let here = isHere.withLock { $0 }
+            return (paths, Dictionary(uniqueKeysWithValues: paths.map { ($0, here ? .downloaded : $0 == file.path ? .cloudOnly : .partlyDownloaded) }))
+        }
+        await store.load(paths: [branch.path], in: root)?.value
+        await store.load(paths: [folder.path], in: branch)?.value
+        await store.load(paths: [file.path], in: folder)?.value
+        // Downloaded from the folder above: the file's own listing, no longer shown, still has it in the cloud.
+        isHere.withLock { $0 = true }
+        await store.load(paths: [folder.path], in: branch)?.value
+        #expect(store.status(for: file) == .cloudOnly && store.status(for: folder) == .downloaded)
+        await store.load(paths: [branch.path], in: root)?.value
+        #expect(store.status(for: branch) == .downloaded)
+        // Listed again with something missing, the folder says so at once.
+        isHere.withLock { $0 = false }
+        await store.load(paths: [file.path, folder.appending(path: "new").path], in: folder)?.value
+        #expect([folder, branch].map { store.status(for: $0) } == [.partlyDownloaded, .partlyDownloaded])
     }
 
     @Test func partialAndDisappearingChildFactsPropagateOnlyThroughKnownFolders() async throws {

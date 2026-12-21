@@ -16,6 +16,7 @@ import StrataArchives
                                ejectFailed: { ejectFailures.present($0, in: $1) },
                                workspaceNotifications: NSWorkspace.shared.notificationCenter, homeFolder: Places.home,
                                cloudFolders: CloudFolders.discover, cloudProgress: ProgressFeed.system,
+                               findCloudTransfers: CloudTransfers.foldersInUse,
                                tags: .shared, cloud: .shared, index: .shared,
                                contentRoots: SemanticIndex.standardRoots, showSetting: SettingsWindowController.present,
                                showSettingsPage: SettingsWindowController.presentPage, actionTargets: .system, actionRunner: .system)
@@ -181,6 +182,7 @@ import StrataArchives
                  thumbnails: FileThumbnails? = nil, itemInfo: ItemInfoLoader? = nil,
                  cloudFolders: @escaping @Sendable () async -> [CloudFolder] = { [] },
                  cloudProgress: @escaping ProgressFeed.Subscribe,
+                 findCloudTransfers: @escaping CloudTransfers.FindFolders = { _ in [] },
                  openContainer: (@MainActor @Sendable (String) async throws -> URL)? = nil,
                  tags: TagStore? = nil, cloud: CloudStore? = nil, git: GitStatusStore? = nil, index: FileIndex? = nil,
                  contentRoots: [URL] = [], showSetting: @escaping @MainActor (SettingID) -> Void,
@@ -208,7 +210,8 @@ import StrataArchives
         self.copies = transfers.copies
         self.clipboard = clipboard
         self.cloudFolders = cloudFolders
-        cloudTransfers = CloudTransfers(drive: CloudFolders.iCloudDrive(in: homeFolder), subscribe: cloudProgress)
+        cloudTransfers = CloudTransfers(drive: CloudFolders.iCloudDrive(in: homeFolder), subscribe: cloudProgress,
+                                        findFolders: findCloudTransfers)
         self.openContainer = openContainer ?? { id in
             guard let engine = containerStore.engine, let container = containerStore.container(id: id) else { throw ContainerAPIError.notFound }
             return try await containers.open(container, on: engine)
@@ -256,12 +259,12 @@ import StrataArchives
         NotificationCenter.default.addObserver(self, selector: #selector(capacityOperationChanged(_:)), name: .operationLogChanged, object: transfers.history)
     }
 
-    /// One owner invalidates the shared caches, including items currently scrolled out of every pane.
+    /// One owner invalidates the shared details, including items currently scrolled out of every pane. Thumbnails stay:
+    /// removing a download doesn't change the picture.
     @objc private func cloudFilesChanged(_ notification: Notification) {
         guard let changes = CloudStore.Changes(notification) else { return }
         for path in changes.availability where cloud.awaitsDownload(path) {
             itemInfo.invalidate(path: path)
-            thumbnails.invalidate(path: path)
         }
     }
 

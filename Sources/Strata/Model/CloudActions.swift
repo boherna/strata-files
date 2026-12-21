@@ -18,7 +18,7 @@ package nonisolated enum CloudAction: Sendable {
         case .download:
             guard status.canDownload, status != .providerOnly || entry.isRegular else { return nil }
         case .removeDownload:
-            guard status.isRemovable, entry.isRegular else { return nil }
+            guard status.isRemovable else { return nil }
         }
         return Target(action: self, entry: entry, usesFileProvider: status == .providerOnly)
     }
@@ -31,11 +31,11 @@ package nonisolated enum CloudAction: Sendable {
         } ?? []
     }
 
-    /// The provider owns directory downloads. Never resolve a child through a name that could have changed since
-    /// the request for its parent, even if the provider refuses the parent.
+    /// Asking for a folder that is already here brings nothing in it, so each thing in it that isn't here is asked for too.
     func run(_ targets: [Target], cancelled: () -> Bool = { false }, status: (URL) -> CloudStatus?,
              download: (URL) throws -> Void = { try FileManager.default.startDownloadingUbiquitousItem(at: $0) },
-             evict: (URL) throws -> Void = { try FileManager.default.evictUbiquitousItem(at: $0) }) -> [Failure] {
+             evict: (URL) throws -> Void = { try FileManager.default.evictUbiquitousItem(at: $0) },
+             isDataless: (String, stat) -> Bool = { DatalessFile.isDataless($1) }) -> [Failure] {
         let selection = outermost(targets)
         var prepared: [Prepared] = []
         var refused: [FilePathKey: Error] = [:]
@@ -58,7 +58,7 @@ package nonisolated enum CloudAction: Sendable {
         if !refused.isEmpty {
             return selection.map { ($0.url, refused[FilePathKey($0.url)] ?? FileIdentity.Mismatch()) }
         }
-        return submit(prepared, cancelled: cancelled, status: status, download: download, evict: evict)
+        return submit(prepared, cancelled: cancelled, status: status, download: download, evict: evict, isDataless: isDataless)
     }
 
     private struct Prepared {
@@ -73,7 +73,8 @@ package nonisolated enum CloudAction: Sendable {
     }
 
     private func submit(_ prepared: [Prepared], cancelled: () -> Bool, status: (URL) -> CloudStatus?,
-                        download: (URL) throws -> Void, evict: (URL) throws -> Void) -> [Failure] {
+                        download: (URL) throws -> Void, evict: (URL) throws -> Void,
+                        isDataless: (String, stat) -> Bool) -> [Failure] {
         var failures: [Failure] = []
         for item in prepared {
             guard !cancelled() else { break }
@@ -84,11 +85,28 @@ package nonisolated enum CloudAction: Sendable {
                 switch self {
                 case .removeDownload: try evict(chosen.url)
                 case .download where target.usesFileProvider: try Self.coordinate(chosen)
+                case .download where target.entry.isDirectory:
+                    try Self.downloadContents(of: chosen, cancelled: cancelled, isDataless: isDataless, download: download)
                 case .download: try download(chosen.url)
                 }
             } catch { failures.append((target.url, error)) }
         }
         return failures
+    }
+
+    /// Goes on past failures and throws the first. The folder is checked again before each thing in it is asked for, so
+    /// nothing in a folder that took its place is.
+    private static func downloadContents(of folder: ChosenFile, cancelled: () -> Bool, isDataless: (String, stat) -> Bool,
+                                         download: (URL) throws -> Void) throws {
+        var failure: (any Error)?
+        do { try download(folder.url) } catch { failure = error }
+        try folder.withParent { _, _, _ in }
+        CloudStatus.visitCloudOnly(in: folder.url.path, isDataless: isDataless, cancelled: cancelled) { path in
+            do { try folder.withParent { _, _, _ in } } catch { failure = failure ?? error; return false }
+            do { try download(URL(fileURLWithPath: path)) } catch { failure = failure ?? error }
+            return true
+        }
+        if let failure { throw failure }
     }
 
     /// The status lookup can block or replace the item. Check both sides of it without holding the leaf open

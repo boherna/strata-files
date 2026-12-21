@@ -6,19 +6,19 @@ Folders sidebar. Discovery runs in the background at launch, when Strata Files b
 Different accounts stay separate. An app must be signed in and have created its local account folder; installing
 the app alone creates no shortcut. Symlinks and hidden scratch folders are skipped.
 
-Items that need attention have a badge beside the name or on the icon. The down arrow marks a cloud-only item, an
-outdated copy or a folder known to contain cloud-only items. The up arrow marks uploads, including files waiting to
-upload. A circled down arrow marks a download in progress. An exclamation mark indicates a sync problem. Hover over
-a badge for the specific state.
+Badges stand beside the name or on the icon. A cloud with a down arrow marks an item only in the cloud, a folder holding
+one, or an outdated copy. A cloud without an arrow marks an item in both places, and one with an up arrow an upload,
+including files waiting to upload. A circled down arrow marks a download in progress, and an exclamation mark a sync
+problem. Hover over a badge for the specific state.
 
-In List view, choose iCloud Status from the header menu or View Options to move the badges into their own column.
-Only that column shows a plain cloud for a file confirmed current on the Mac and uploaded to iCloud. This follows
-[Finder’s display rules](https://support.apple.com/guide/mac-help/mchlc994344b/mac). Sorting by status puts transfers
-and sync issues first. Search results can have no cached status.
+A folder is in both places only when everything in it is. iCloud reports just the folder itself, so Strata Files looks
+through what it holds, without fetching anything: one thing only in the cloud, at any depth, gives the folder the down
+arrow. The search stops at the first it finds, or after 10,000 items. Between reads, the items a pane has listed
+update the folder at once, including in expanded folders and deeper columns.
 
-iCloud reports a folder’s own state. Strata Files uses the children it has already listed to indicate a partial folder
-or an active download, including in expanded folders and deeper columns. It never walks the subtree to draw a badge.
-An empty status does not guarantee offline availability.
+List view has an iCloud Status column, hidden until chosen from the header's menu or View Options. While it shows, the
+names carry no badge. Sorting by status puts transfers and sync issues first. States are read for the folders shown, not
+for search results.
 
 File Provider placeholders show the badge of an item only in the cloud. Download Now uses a coordinated read to ask the installed provider
 to materialize an individual file. Reading and coordination run on a worker, and the chosen item and parent are
@@ -31,32 +31,40 @@ pinning and sharing controls. Apple restricts NSFileProviderManager to the provi
 processes; Strata Files does not use private APIs or shell out to undocumented tools to bypass that boundary.
 
 Download Now asks iCloud for each selected item once. If you select a folder and a file inside it, Strata Files asks
-for the folder. iCloud decides how to handle its contents. Strata Files never sends separate requests for unselected
-children. Leaving a folder or closing the pane cancels pending requests. A transfer already accepted by iCloud can
-continue.
+for the folder. Asking for a folder that is already here brings nothing in it, so each thing in it that is only in the
+cloud is asked for too. The folder is checked again before each request, so nothing in one that took its place is asked
+for. Requests go on while the pane shows another folder; closing the pane cancels those not made yet. A transfer already
+accepted by iCloud continues.
 
-Remove Download is offered for current, uploaded iCloud files. It frees local space and keeps the cloud copy.
-Strata Files checks every chosen item before starting a batch. If one is already unavailable, the batch stops
-before any requests are sent. It checks each file, its parent and its sync status again when its turn arrives.
-A stale copy, a folder or an unknown upload state cannot authorize removal. A provider can still refuse an
+Remove Download is offered for iCloud files that are current and uploaded, and for folders here at least in part. It
+frees local space and keeps the cloud copy. Strata Files checks every chosen item before starting a batch. If one is no
+longer eligible, the batch stops before any requests are sent. It checks each item, its parent and its sync status again
+when its turn arrives. A stale copy or an unknown upload state cannot authorize removal. A provider can still refuse an
 individual request after the batch starts.
 
-## iCloud activity and disk space
+## iCloud's transfers and space
 
-Click the indicator next to iCloud Drive in either sidebar mode to see uploads and downloads reported by macOS.
-The list covers iCloud Drive and folders open in visible panes. Each subscription covers that folder and its
-immediate children. Strata Files follows up to 64 folders at once, including the drive itself. Other activity
-can be missing. The list is read-only because the system owns these transfers.
+The iCloud Drive row, in either sidebar mode, shows a progress pie while iCloud downloads or uploads, and a click lists
+the files. The pie follows the progress macOS publishes for `~/Library/Mobile Documents` (`Progress.addSubscriber`). A
+file's own progress is published only to subscribers of the folder it is in, so Strata Files follows iCloud Drive and the
+iCloud folders open in panes, up to 64. While the list is open and files are missing from it, `brctl status` names the
+other folders with unfinished files. That makes iCloud's daemon work for seconds, so it never runs while the list is
+closed, and repeated searches wait 10 seconds, then twice as long each time up to 160. Files not found yet are counted as
+waiting. Without a total from macOS, the pie adds up the listed files, or shows dots when they can't be added up.
 
-The indicator shows a fraction when the byte counts can be combined. If a folder total might include a listed
-file, multiple transfers use the same path or the size is unknown, the indicator shows dots. Each row still
-shows its own progress when available.
+Stop cancels a download through that same published progress, and is offered only where macOS says it can be cancelled.
+The file stays in iCloud. Uploads have no Stop: iCloud publishes them as not cancellable.
 
-The status bar labels the free space on the disk that holds the folder. Hover over the figure for more detail.
-Strata Files does not query your iCloud storage quota.
+In a folder kept in iCloud, the status bar shows the space left in the iCloud account, from `brctl quota`, read at most
+once a minute. The disk's own figures stay in its tooltip.
 
-When you browse, media details, child counts and previews skip files that require a download. Once a file
-is local, visible views can request its details again.
+macOS has no public call for either answer. `brctl` is Apple's command-line tool for iCloud Drive; its built-in help lists
+both commands, its manual page doesn't. When an answer is missing or reads differently, the list has only the total and
+the files in folders open in Strata Files, and the status bar shows no figure for iCloud.
+
+When you browse, media details, child counts and previews skip files that require a download: reading any of such a file
+downloads all of it. Its thumbnail comes from Quick Look, which has the picture iCloud keeps and doesn't fetch the file.
+Once a file is local, visible views can request its details again.
 
 Headless tests cover discovery, both sidebar modes, multiple accounts, pinned-folder deduplication, delayed
 discovery, local/cloud-only state, coordinated reads and refused changes. Tests inject discovery and eviction;

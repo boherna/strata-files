@@ -33,11 +33,18 @@ import StrataSupport
         await OwnThread.runUnlessCancelled { isLocalOnDisk(entry) } == true
     }
 
-    nonisolated static func isLocalOnDisk(_ entry: FileEntry) -> Bool {
+    /// Quick Look answers for such a file with the picture its provider keeps, and doesn't download it.
+    nonisolated static func isOnlyInTheCloud(_ entry: FileEntry) async -> Bool {
+        await OwnThread.runUnlessCancelled { isOnDisk(entry, dataless: true) } == true
+    }
+
+    nonisolated static func isLocalOnDisk(_ entry: FileEntry) -> Bool { isOnDisk(entry, dataless: false) }
+
+    private nonisolated static func isOnDisk(_ entry: FileEntry, dataless: Bool) -> Bool {
         DatalessFile.withoutMaterializing {
             guard DatalessFile.materializesNothing, entry.url.isFileURL, !entry.isSymlink else { return false }
             var info = stat()
-            guard lstat(entry.url.path, &info) == 0, !DatalessFile.isDataless(info),
+            guard lstat(entry.url.path, &info) == 0, DatalessFile.isDataless(info) == dataless,
                   entry.matchesForReading(.from(info)) else { return false }
             return info.st_mode & S_IFMT == (entry.isDirectory ? S_IFDIR : S_IFREG)
         }

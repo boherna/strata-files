@@ -500,7 +500,7 @@ package final class Prefs: PreviewTextSettings {
     }
 
     package var dimsIgnoredFiles: Bool {
-        get { bool(forKey: Key.dimsIgnoredFiles, default: true) }
+        get { defaults.bool(forKey: Key.dimsIgnoredFiles) }
         set {
             guard dimsIgnoredFiles != newValue else { return }
             defaults.set(newValue, forKey: Key.dimsIgnoredFiles)

@@ -1,6 +1,19 @@
 import AppKit
 
 extension CloudStatus {
+    /// The arrow says which way an item still has to go, and a plain cloud that all of it is in both places. None for local
+    /// File Provider content, which may not have been uploaded.
+    var symbolName: String? {
+        switch self {
+        case .cloudOnly, .providerOnly, .partlyDownloaded, .outdated: "icloud.and.arrow.down"
+        case .downloading: "arrow.down.circle"
+        case .uploading, .waitingToUpload: "icloud.and.arrow.up"
+        case .syncIssue: "exclamationmark.icloud"
+        case .downloaded: "icloud"
+        case .local, .folder: nil
+        }
+    }
+
     var label: String? {
         switch self {
         case .cloudOnly, .providerOnly: String(localized: "Only in the cloud", comment: "Cloud status of an item")
@@ -17,27 +30,11 @@ extension CloudStatus {
 }
 
 final class CloudBadge: NSImageView, ColorThemeUpdating {
-    enum Placement {
-        case inline, column
-
-        func symbol(for status: CloudStatus) -> String? {
-            switch status {
-            case .cloudOnly, .providerOnly, .partlyDownloaded, .outdated: "icloud.and.arrow.down"
-            case .downloading: "arrow.down.circle"
-            case .uploading, .waitingToUpload: "icloud.and.arrow.up"
-            case .syncIssue: "exclamationmark.icloud"
-            case .downloaded: self == .column ? "icloud" : nil
-            case .local, .folder: nil
-            }
-        }
-    }
-
-    private let placement: Placement
     private(set) var shownLabel: String?
     var status: CloudStatus? {
         didSet {
             guard status != oldValue else { return }
-            let symbol = status.flatMap(placement.symbol)
+            let symbol = status?.symbolName
             shownLabel = symbol == nil ? nil : status?.label
             image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: shownLabel) }
             isHidden = image == nil
@@ -71,8 +68,7 @@ final class CloudBadge: NSImageView, ColorThemeUpdating {
         super.draw(dirtyRect)
     }
 
-    init(placement: Placement = .inline) {
-        self.placement = placement
+    init() {
         super.init(frame: .zero)
         setAccessibilityElement(false)
         isHidden = true
@@ -98,7 +94,7 @@ final class CloudBadge: NSImageView, ColorThemeUpdating {
 
 /// The list's iCloud Status column.
 final class CloudStatusCellView: NSTableCellView, ColorThemeUpdating {
-    let badge = CloudBadge(placement: .column)
+    let badge = CloudBadge()
 
     init() {
         super.init(frame: .zero)

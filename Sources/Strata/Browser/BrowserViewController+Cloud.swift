@@ -24,7 +24,8 @@ extension BrowserViewController {
     }
 }
 
-/// A pane owns its pending requests. Once a provider accepts an item, only the provider owns that transfer.
+/// A pane owns its pending requests, which go on while it shows another folder and end when it closes. Once a provider
+/// accepts an item, only the provider owns that transfer.
 @MainActor final class CloudCommands {
     typealias Perform = @Sendable (CloudAction, [CloudAction.Target], URL) async -> [CloudAction.Failure]
     private let cloud: CloudStore

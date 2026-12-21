@@ -118,7 +118,7 @@ extension BrowserViewController {
             hasStackProjects: offersStacks && !stackProjectDirectories().isEmpty,
             appliedTags: { [weak self] in self?.appliedStandardTags(selected.map(\.url)) ?? [:] },
             favoriteTags: services.tags.catalog.favorites,
-            isInRepository: directory.flatMap(services.git.repository(containing:)) != nil)
+            dimsIgnoredFiles: directory.flatMap(services.git.repository(containing:)) == nil ? nil : preferences.dimsIgnoredFiles)
     }
 
     /// Checkmarks for the tags every item has (not worked out for huge selections: each item would be read).

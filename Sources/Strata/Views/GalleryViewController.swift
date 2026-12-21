@@ -48,6 +48,7 @@ final class GalleryViewController: NSViewController, FileItemCollection, FileCol
     private var previewTicket: FileThumbnails.Ticket?
     /// What the big preview shows (its entry, so a change to the file shows too).
     private(set) var previewed: FileEntry?
+    private var previewAwaitsDownload = false
 
     isolated deinit {
         previewWork?.cancel()
@@ -402,13 +403,15 @@ final class GalleryViewController: NSViewController, FileItemCollection, FileCol
         let fallback = entry.map { thumbnails.icon(for: $0) }
         let stalePlaceholder = !canThumbnail && (!preview.isHidden || iconView.image !== fallback)
         let staleThumbnail = canThumbnail && preview.isHidden && iconView.image === fallback
-        guard force || entry != previewed || stalePlaceholder || staleThumbnail else { return }
+        let awaitsDownload = entry.map { statuses.cloud.awaitsDownload($0.locationKey) } ?? false
+        guard force || entry != previewed || awaitsDownload != previewAwaitsDownload || stalePlaceholder || staleThumbnail else { return }
         previewWork?.cancel()
         previewAvailability.cancel()
         thumbnails.cancel(previewTicket)
         previewTicket = nil
         let sameItem = entry?.url == previewed?.url
         previewed = entry
+        previewAwaitsDownload = awaitsDownload
         guard let entry else {
             preview.clear()
             preview.isHidden = true
@@ -416,7 +419,7 @@ final class GalleryViewController: NSViewController, FileItemCollection, FileCol
             return
         }
         // The same file, changed: Quick Look reads it again, if it may still show it.
-        if sameItem, !preview.isHidden, canThumbnail,
+        if sameItem, !preview.isHidden, canThumbnail, !awaitsDownload,
            preview.refreshPreviewItem(size: entry.size, contentType: entry.contentType) { return }
         let scale = view.window?.backingScaleFactor ?? 2
         let cached = canThumbnail ? thumbnails.cached(entry, size: 256, scale: scale)
@@ -433,12 +436,12 @@ final class GalleryViewController: NSViewController, FileItemCollection, FileCol
             }
         }
         // Folders and apps show their icon; an item only in the cloud isn't downloaded just to be looked at.
-        guard !entry.isFolder, canThumbnail else { return }
+        guard !entry.isFolder, canThumbnail, !awaitsDownload else { return }
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.previewed == entry, self.thumbnails.canThumbnail(entry) else { return }
                 self.previewAvailability.check(entry) { [weak self] local in
-                    guard local, let self, self.previewed == entry, self.thumbnails.canThumbnail(entry),
+                    guard local, let self, self.previewed == entry, !self.previewAwaitsDownload, self.thumbnails.canThumbnail(entry),
                           self.preview.show(entry.url, size: entry.size, contentType: entry.contentType) else { return }
                     self.preview.isHidden = false
                     self.iconView.isHidden = true

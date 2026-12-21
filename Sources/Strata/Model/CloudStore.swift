@@ -58,19 +58,22 @@ extension Notification.Name {
 
     private func status(at path: String) -> CloudStatus? {
         let own = statuses[path]
-        guard own == .folder, let contents = contents[path] else { return own }
-        return contents.folderStatus
+        guard let own, own.followsContents, let contents = contents[path], own == .folder || contents.isNewer else { return own }
+        return contents.folderStatus(own)
     }
 
-    /// Only evidence from listings can add a badge to a folder. An empty or partial listing cannot prove it is offline.
+    /// What a folder's own listing says of it, before the folder itself is read again. A listing without missing items
+    /// proves nothing about deeper folders, so the folder's state as read stands.
     private struct Contents {
+        /// Reading the folder looks through all it holds, so an older listing no longer counts.
+        var isNewer = false
         var active = 0
         var downloading = 0
         var missing = 0
 
-        var folderStatus: CloudStatus {
+        func folderStatus(_ own: CloudStatus) -> CloudStatus {
             if downloading > 0 { return .downloading }
-            return missing > 0 ? .partlyDownloaded : .folder
+            return missing > 0 ? .partlyDownloaded : own
         }
 
         mutating func record(_ status: CloudStatus?, delta: Int) {
@@ -163,7 +166,7 @@ extension Notification.Name {
 
     private func remember(_ key: String, generation: FolderRead, checked: [String], _ read: [String: CloudStatus],
                           changes: inout Changes) {
-        let before = status(at: key)
+        let before = status(at: key), wasRead = items[key] != nil
         if let prior = items[key], prior !== generation {
             for path in prior.paths where !generation.known.contains(path) {
                 update(path, in: key, to: nil, changes: &changes)
@@ -173,17 +176,26 @@ extension Notification.Name {
             update(path, in: key, to: read[path], changes: &changes)
         }
         items[key] = generation
+        if wasRead, !changes.paths.isEmpty { readHolder(of: key) }
         updateAncestors(of: key, from: before, changes: &changes)
         folders.removeAll { $0 == key }
         folders.append(key)
     }
 
+    /// A folder's state follows from what's in it: once that changes, the folder is read again where it's listed.
+    private func readHolder(of key: String) {
+        let holder = (key as NSString).deletingLastPathComponent
+        guard statuses[key] != nil, let generation = generations[holder], generation.known.contains(key) else { return }
+        enqueue([key], in: holder, generation: generation.id)
+    }
+
     private func update(_ path: String, in folder: String, to value: CloudStatus?, changes: inout Changes) {
-        let old = statuses[path]
-        guard old != value else { return }
-        let before = status(at: path)
+        let old = statuses[path], before = status(at: path)
+        contents[path]?.isNewer = false
         statuses[path] = value
         let after = status(at: path)
+        guard old != value || before != after else { return }
+        contents[folder, default: Contents()].isNewer = true
         contents[folder, default: Contents()].active += (value?.isActive == true ? 1 : 0) - (old?.isActive == true ? 1 : 0)
         contents[folder]?.record(before, delta: -1)
         contents[folder]?.record(after, delta: 1)
@@ -199,6 +211,7 @@ extension Notification.Name {
             let parent = (path as NSString).deletingLastPathComponent
             guard parent != path, items[parent]?.known.contains(path) == true else { return }
             let prior = status(at: parent)
+            contents[parent]?.isNewer = true
             contents[parent]?.record(before, delta: -1)
             contents[parent]?.record(after, delta: 1)
             path = parent

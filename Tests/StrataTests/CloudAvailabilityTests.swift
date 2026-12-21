@@ -79,30 +79,42 @@ import Testing
         #expect(tree.snapshot() == ["photo.jpg"])
     }
 
-    @Test func evictedThumbnailsAndIconDetailsDoNotSurviveOffscreenOrPoisonTheNextRequest() async throws {
-        let tree = try TestTree("photo.jpg"), entry = try #require(FileEntry(url: tree.url("photo.jpg")))
-        var thumbnails: [FileThumbnails.Completion] = [], cancelled = 0, finished = 0
+    @Test func removingADownloadKeepsItsPictureDropsItsDetailsAndHavingNoPictureInTheCloudIsNoFailure() async throws {
+        let tree = try TestTree("photo.jpg", "other.jpg")
+        let entry = try #require(FileEntry(url: tree.url("photo.jpg"))), other = try #require(FileEntry(url: tree.url("other.jpg")))
+        var thumbnails: [FileThumbnails.Completion] = [], cancelled = 0, shown = 0
         let fixture = try Fixture(initial: .downloaded, reader: { _ in MediaInfo(width: 24, height: 18) },
             generate: { _, done in thumbnails.append(done) }, cancel: { _ in cancelled += 1 })
         let images = fixture.services.thumbnails, info = fixture.services.itemInfo
+        func deliver(_ image: CGImage?) async throws {
+            let complete = try #require(thumbnails.last)
+            complete(image, false)
+            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        }
+        let context = try #require(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let picture = try #require(context.makeImage())
         await fixture.set(.downloaded, for: entry)
-        images.request(entry, size: 64, scale: 1, finished: { finished += 1 }) { _ in Issue.record("Unexpected image") }
+        images.request(entry, size: 64, scale: 1) { _ in shown += 1 }
         _ = info.request(entry, showHidden: false) { _ in }
         await info.tasks.values.first?.value
         #expect(info.immediate(entry, showHidden: false) == "24 × 18")
-        let old = try #require(thumbnails.first)
         await fixture.set(.cloudOnly, for: entry)
-        #expect(cancelled == 1 && finished == 1)
+        try await deliver(picture)
+        #expect(shown == 1 && cancelled == 0 && images.cached(entry, size: 64, scale: 1) != nil)
         await fixture.set(.downloaded, for: entry)
-        #expect(info.immediate(entry, showHidden: false) == nil)
-        images.request(entry, size: 64, scale: 1, finished: { finished += 1 }) { _ in Issue.record("Unexpected replacement") }
-        old(nil, false)
-        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
-        #expect(thumbnails.count == 2 && finished == 1 && !images.hasFailed(entry, size: 64, scale: 1))
-        await fixture.set(.downloading, for: entry)
-        #expect(!images.canThumbnail(entry) && !info.needsLoading(entry))
-        #expect(finished == 2 && cancelled == 2)
-        #expect(tree.snapshot() == ["photo.jpg"])
+        #expect(info.immediate(entry, showHidden: false) == nil && images.cached(entry, size: 64, scale: 1) != nil)
+
+        await fixture.set(.cloudOnly, for: other)
+        #expect(images.canThumbnail(other) && !info.needsLoading(other))
+        images.request(other, size: 64, scale: 1) { _ in Issue.record("Unexpected image") }
+        try await deliver(nil)
+        #expect(thumbnails.count == 2 && !images.hasFailed(other, size: 64, scale: 1))
+        await fixture.set(.downloaded, for: other)
+        images.request(other, size: 64, scale: 1) { _ in Issue.record("Unexpected image") }
+        try await deliver(nil)
+        #expect(thumbnails.count == 3 && images.hasFailed(other, size: 64, scale: 1))
+        #expect(tree.snapshot() == ["other.jpg", "photo.jpg"])
     }
 
     @Test func inspectorAndGalleryShowAnIconUntilTheSameFileIsHere() async throws {
@@ -127,7 +139,7 @@ import Testing
             #expect(scheduled.isEmpty && inspector.richPreview == nil && inspector.mediaDetails.task == nil)
         }
         await show(.downloaded)
-        #expect(badge.isHidden && badge.shownLabel == nil && item.view.toolTip == entry.displayName)
+        #expect(!badge.isHidden && badge.shownLabel == CloudStatus.downloaded.label)
         try #require(scheduled.last).perform()
         await inspector.previewAvailability.task?.value
         #expect(inspector.richPreview != nil)

@@ -2351,10 +2351,6 @@
       {
         "find": "entry.isRegular || entry.isDirectory, let status else",
         "replace": "entry.isRegular || entry.isDirectory || entry.isSymlink, let status else"
-      },
-      {
-        "find": "guard status.isRemovable, entry.isRegular else",
-        "replace": "guard status.isRemovable, entry.isRegular || entry.isSymlink else"
       }
     ],
     "rule": "Remove Download evicts through a link",
@@ -2362,8 +2358,8 @@
   },
   {
     "file": "Strata/Model/CloudActions.swift",
-    "find": "guard status.isRemovable, entry.isRegular else",
-    "replace": "guard entry.isRegular else",
+    "find": "            guard status.isRemovable else { return nil }\n",
+    "replace": "",
     "rule": "Remove Download evicts what's still uploading",
     "tests": "DeleteScopeTests/removeDownload"
   },
@@ -5865,8 +5861,8 @@
   },
   {
     "file": "Strata/Views/FileThumbnails.swift",
-    "find": "guard !cloud.awaitsDownload(entry.locationKey), Self.canThumbnail(entry, copies: copies) else {\n            invalidate(entry)\n            return false\n        }",
-    "replace": "guard !cloud.awaitsDownload(entry.locationKey), Self.canThumbnail(entry, copies: copies) else {\n            return false\n        }",
+    "find": "guard Self.canThumbnail(entry, copies: copies) else {\n            invalidate(entry)\n            return false\n        }",
+    "replace": "guard Self.canThumbnail(entry, copies: copies) else {\n            return false\n        }",
     "rule": "Provider thumbnail and info ownership placeholder check skips invalidating cached or pending thumbnails",
     "tests": "ProviderThumbnailInfoTests/thumbnailsRespectProvidersInvalidatePlaceholdersAndNeverRecordPlaceholderFailures"
   },
@@ -10195,13 +10191,6 @@
     "replace": "            guard let volume = inside.min(by: { $0.url.path.count < $1.url.path.count }),",
     "rule": "A workspace folder is remembered on the outer share, not the innermost one it's on",
     "tests": "WorkspaceOwnershipTests/aWorkspaceRemembersTheSharesItsFoldersAreOnAsTheDisksWereLastRead"
-  },
-  {
-    "file": "Strata/Model/CloudActions.swift",
-    "find": "guard status.isRemovable, entry.isRegular else",
-    "replace": "guard status.isRemovable else",
-    "rule": "Remove Download cannot evict an unverified directory",
-    "tests": "DeleteScopeTests/removeDownloadChoosesFromTheListingAndFreesOnlyWhatsInTheCloudNow"
   },
   {
     "file": "Strata/Sidebar/SidebarViewController.swift",
@@ -15673,7 +15662,7 @@
     "find": "return isDirectory ? .folder : .downloaded",
     "replace": "return .downloaded",
     "rule": "A partial folder listing never certifies offline availability",
-    "tests": "CloudFoldersTests/aFoldersOwnStatus"
+    "tests": "CloudFoldersTests/aFolderOffers"
   },
   {
     "file": "Strata/Model/LocalChildCount.swift",
@@ -15729,14 +15718,7 @@
     "find": "            itemInfo.invalidate(path: path)",
     "replace": "",
     "rule": "An evicted cloud file loses its offscreen icon details",
-    "tests": "CloudAvailabilityTests/evictedThumbnails"
-  },
-  {
-    "file": "Strata/Browser/BrowserServices.swift",
-    "find": "            thumbnails.invalidate(path: path)",
-    "replace": "",
-    "rule": "An evicted cloud file cancels outstanding thumbnail requests",
-    "tests": "CloudAvailabilityTests/evictedThumbnails"
+    "tests": "CloudAvailabilityTests/removingADownload"
   },
   {
     "file": "Strata/Views/GalleryViewController.swift",
@@ -15794,5 +15776,54 @@
     "replace": "",
     "rule": "Cloud batches never reinterpret a foreign file URL as a local selection",
     "tests": "CloudFoldersTests/remoteURLsCannot"
+  },
+  {
+    "file": "Strata/Model/CloudActions.swift",
+    "find": "            do { try folder.withParent { _, _, _ in } } catch { failure = failure ?? error; return false }\n",
+    "replace": "",
+    "rule": "Download Now asks for things in a folder that took the chosen one's place",
+    "tests": "CloudFoldersTests/downloadingAFolderAsksForNothing"
+  },
+  {
+    "file": "Strata/Model/CloudActions.swift",
+    "find": "isDataless: isDataless, cancelled: cancelled) { path in",
+    "replace": "isDataless: isDataless) { path in",
+    "rule": "Download Now goes on asking for a folder's things after cancellation",
+    "tests": "CloudFoldersTests/downloadingAFolderAsksForEach"
+  },
+  {
+    "file": "Strata/Model/CloudStatus.swift",
+    "find": "                        guard visit(path) else { return }\n                    } else if info",
+    "replace": "                        guard visit(path) else { return }\n                        if info.st_mode & S_IFMT == S_IFDIR { folders.append(path) }\n                    } else if info",
+    "rule": "Looking through a folder lists one that is only in the cloud, which downloads it",
+    "tests": "CloudFoldersTests/downloadingAFolderAsksForEach|CloudFoldersTests/aFolderIsInBothPlaces"
+  },
+  {
+    "file": "Strata/Browser/CloudTransfers.swift",
+    "find": "                      file.url.fileViewKey == url.fileViewKey else { return }\n                stopped",
+    "replace": "                      true else { return }\n                stopped",
+    "rule": "Stop cancels every download instead of the chosen one",
+    "tests": "CloudTransfersTests/stopCancels"
+  },
+  {
+    "file": "Strata/Browser/CloudTransfers.swift",
+    "find": "canStop = !isUpload && progress.isCancellable",
+    "replace": "canStop = progress.isCancellable",
+    "rule": "Stop is offered for an upload",
+    "tests": "CloudTransfersTests/stopCancels"
+  },
+  {
+    "file": "Strata/Model/CloudStore.swift",
+    "find": "        contents[path]?.isNewer = false\n",
+    "replace": "",
+    "rule": "A folder keeps its cloud arrow after a fresh read finds everything here",
+    "tests": "ProgressiveCloudTests/aFolderReadAfter"
+  },
+  {
+    "file": "Strata/Model/CloudStore.swift",
+    "find": "        if wasRead, !changes.paths.isEmpty { readHolder(of: key) }\n",
+    "replace": "",
+    "rule": "A folder is not read again once what it holds changes",
+    "tests": "ProgressiveCloudTests/aFolderIsReadAgain"
   }
 ]

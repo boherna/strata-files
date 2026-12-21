@@ -10,67 +10,113 @@ import Testing
 @testable import StrataSearch
 
 struct CloudFoldersTests {
-    @Test func onlyTheColumnMarksCurrentDownloadsAndReusedBadgesClearAllHints() {
-        let inline = CloudBadge(), column = CloudStatusCellView().badge
+    @Test func badgesTellWhetherAnItemIsInTheCloudHereOrBothAndClearAllHintsWhenReused() {
         let symbols: [(CloudStatus, String?)] = [
-            (.cloudOnly, "icloud.and.arrow.down"), (.providerOnly, "icloud.and.arrow.down"),
+            (.cloudOnly, "icloud.and.arrow.down"), (.providerOnly, "icloud.and.arrow.down"), (.downloaded, "icloud"),
             (.uploading, "icloud.and.arrow.up"), (.waitingToUpload, "icloud.and.arrow.up"), (.downloading, "arrow.down.circle"),
             (.partlyDownloaded, "icloud.and.arrow.down"), (.outdated, "icloud.and.arrow.down"), (.syncIssue, "exclamationmark.icloud"),
-            (.downloaded, nil), (.local, nil), (.folder, nil),
+            (.local, nil), (.folder, nil),
         ]
-        for (status, symbol) in symbols {
-            for (badge, placement) in [(inline, CloudBadge.Placement.inline), (column, .column)] {
-                let expected = status == .downloaded && placement == .column ? "icloud" : symbol
+        for badge in [CloudBadge(), CloudStatusCellView().badge] {
+            for (status, symbol) in symbols {
                 badge.status = status
-                #expect(placement.symbol(for: status) == expected)
-                #expect(badge.isHidden == (expected == nil))
+                #expect(status.symbolName == symbol && badge.isHidden == (symbol == nil))
                 #expect((badge.image == nil) == badge.isHidden)
                 #expect(badge.intrinsicContentSize.width == (badge.isHidden ? 0 : CloudBadge.visibleWidth))
                 #expect(badge.toolTip == (badge.isHidden ? nil : status.label))
                 #expect(badge.shownLabel == badge.toolTip)
                 #expect(badge.isAccessibilityElement() == !badge.isHidden)
             }
+            badge.status = .downloaded
+            badge.status = nil
+            #expect(badge.image == nil && badge.toolTip == nil && badge.isHidden && !badge.isAccessibilityElement())
         }
-        column.status = .downloaded
-        column.status = nil
-        #expect(column.image == nil && column.toolTip == nil && column.isHidden && !column.isAccessibilityElement())
     }
 
-    @Test func aFoldersOwnStatusCannotCertifyItsChildrenOrAllowEviction() throws {
+    @Test func aFolderIsInBothPlacesOnlyWhenAllItHoldsIs() throws {
+        let tree = try TestTree("here/a.mov", "here/deep/b.mov", "gone/cloud a.mov", "gone/cloud b.mov", "mixed/a.mov", "mixed/cloud b.mov",
+                                "nested/deep/deeper/cloud a.mov", "unlisted/cloud folder/cloud a.mov", "empty/", "linked/link -> ../cloud target",
+                                "cloud target/cloud a.mov")
+        let before = tree.snapshot()
+        var checked: [String] = []
+        let isDataless = { (path: String, _: stat) -> Bool in
+            checked.append(path)
+            return (path as NSString).lastPathComponent.hasPrefix("cloud")
+        }
+        func status(_ folder: String, limit: Int = 10_000, coming: Bool = false) -> CloudStatus {
+            CloudStatus.folderStatus(tree.url(folder).path, limit: limit, isDataless: isDataless, isComing: { _ in coming })
+        }
+        #expect(["here", "empty", "linked"].map { status($0) } == [.downloaded, .downloaded, .downloaded])
+        #expect(["gone", "mixed", "nested", "unlisted"].map { status($0) } == Array(repeating: .partlyDownloaded, count: 4))
+        // A folder that is itself only in the cloud would be fetched by listing it, and a link leads elsewhere.
+        #expect(!checked.contains { $0.contains("cloud folder/") || $0.contains("link/") })
+        #expect(status("gone", coming: true) == .downloading && status("here", coming: true) == .downloaded)
+        #expect(status("nested", limit: 2) == .downloaded && status("nested", limit: 3) == .partlyDownloaded)
+        #expect(tree.snapshot() == before)
+    }
+
+    @Test func aFolderOffersTheCommandsThatHaveSomethingToDoInIt() throws {
         let tree = try TestTree("folder/file.txt")
         let folder = try #require(FileEntry(url: tree.url("folder")))
         let own = CloudStatus.ubiquitousStatus(downloading: false, uploading: false, downloadStatus: .current, uploaded: true, isDirectory: true)
         #expect(own == .folder)
-        for status in [own, .partlyDownloaded] {
-            #expect(!status.isPlaceholder && !status.isRemovable && !status.isActive)
-            #expect(CloudAction.removeDownload.target(folder, status: status) == nil)
-            #expect(CloudAction.download.target(folder, status: status) != nil)
+        func offered(_ status: CloudStatus) -> [Bool] {
+            [CloudAction.download, .removeDownload].map { $0.target(folder, status: status) != nil }
         }
-        #expect(CloudAction.removeDownload.target(folder, status: .downloaded) == nil)
+        #expect(offered(.partlyDownloaded) == [true, true] && offered(.downloaded) == [false, true] && offered(.cloudOnly) == [true, false])
+        // What iCloud says of the folder itself doesn't tell whether what it holds is in the cloud.
+        #expect(offered(own) == [true, false] && offered(.waitingToUpload) == [false, false])
+        for status in [own, .partlyDownloaded] { #expect(!status.isPlaceholder && !status.isActive) }
+        #expect(tree.snapshot() == ["folder/", "folder/file.txt"])
     }
 
-    @Test func downloadingAFolderNeverWalksARefusedOrReplacedRoot() throws {
-        for refuse in [false, true] {
-            let tree = try TestTree("folder/a", "folder/deep/b", "folder/link -> ../other", "other", "folder2/c")
-            let targets = try ["folder/a", "folder", "folder/deep/b", "folder", "folder2/c"].map { name in
+    @Test func downloadingAFolderAsksForEachThingInItThatIsOnlyInTheCloud() throws {
+        let tree = try TestTree("folder/a", "folder/cloud b", "folder/deep/cloud c", "folder/cloud deep/d", "folder/link -> ../cloud other",
+                                "cloud other", "folder2/cloud c")
+        let before = tree.snapshot()
+        // Chosen along with something in it, the folder is asked for once.
+        let targets = try ["folder/cloud b", "folder"].map { name in
+            let entry = try #require(FileEntry(url: tree.url(name)))
+            return try #require(CloudAction.download.target(entry, status: entry.isDirectory ? .partlyDownloaded : .cloudOnly))
+        }
+        var asked: [String] = []
+        func run(refusing refused: String, stopAfter: Int = .max) -> [CloudAction.Failure] {
+            asked = []
+            return CloudAction.download.run(targets, cancelled: { asked.count >= stopAfter }, status: { _ in .partlyDownloaded }, download: { url in
+                asked.append(String(url.path.dropFirst(tree.root.path.count + 1)))
+                if url.lastPathComponent == refused { throw POSIXError(.EBUSY) }
+            }, isDataless: { path, _ in (path as NSString).lastPathComponent.hasPrefix("cloud") })
+        }
+        for refused in ["cloud b", "folder"] {
+            let failures = run(refusing: refused)
+            #expect(failures.map(\.url) == [tree.url("folder")] && failures.first?.error as? POSIXError == POSIXError(.EBUSY))
+            #expect(asked.first == "folder" && asked.last == "folder/deep/cloud c")
+            #expect(asked.sorted() == ["folder", "folder/cloud b", "folder/cloud deep", "folder/deep/cloud c"])
+        }
+        #expect(run(refusing: "", stopAfter: 2).isEmpty && asked.count == 2)
+        #expect(tree.snapshot() == before)
+    }
+
+    @Test func downloadingAFolderAsksForNothingInOneThatTookItsPlace() throws {
+        // Replaced as the folder itself is asked for, then as the first thing in it is.
+        for replacedAt in [1, 2] {
+            let tree = try TestTree("folder/cloud a", "folder/cloud b", "folder2/c")
+            let targets = try ["folder", "folder2/c"].map { name in
                 let entry = try #require(FileEntry(url: tree.url(name)))
                 return try #require(CloudAction.download.target(entry, status: entry.isDirectory ? .partlyDownloaded : .cloudOnly))
             }
-            var asked: [String] = []
-            let failures = CloudAction.download.run(targets, status: { $0.lastPathComponent == "folder" ? .folder : .cloudOnly },
-                                                   download: { url in
-                asked.append(url.path)
-                guard url.lastPathComponent == "folder" else { return }
-                if refuse { throw POSIXError(.EPERM) }
-                try FileManager.default.moveItem(at: url, to: tree.url("parked"))
-                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
-                try Data("stay".utf8).write(to: tree.url("folder/unselected.txt"))
-            })
-            #expect(asked == ["folder", "folder2/c"].map { tree.url($0).path })
-            #expect(failures.map(\.url.path) == (refuse ? [tree.url("folder").path] : []))
-            if refuse { #expect(failures.first?.error as? POSIXError == POSIXError(.EPERM)) }
-            else { #expect(tree.text("folder/unselected.txt") == "stay") }
-            #expect(tree.text("other") == "other")
+            var asked: [URL] = []
+            let failures = CloudAction.download.run(targets, status: { $0.lastPathComponent == "folder" ? .partlyDownloaded : .cloudOnly },
+                                                    download: { url in
+                asked.append(url)
+                guard asked.count == replacedAt else { return }
+                try FileManager.default.moveItem(at: tree.url("folder"), to: tree.url("parked"))
+                try FileManager.default.createDirectory(at: tree.url("folder"), withIntermediateDirectories: false)
+                for name in ["cloud a", "cloud b"] { try Data("stay".utf8).write(to: tree.url("folder/" + name)) }
+            }, isDataless: { path, _ in (path as NSString).lastPathComponent.hasPrefix("cloud") })
+            #expect(asked.count == replacedAt + 1 && asked.first == tree.url("folder") && asked.last == tree.url("folder2/c"))
+            #expect(failures.map(\.url) == [tree.url("folder")])
+            #expect(tree.text("folder/cloud a") == "stay" && tree.text("folder/cloud b") == "stay")
         }
     }
 
@@ -136,7 +182,7 @@ struct CloudFoldersTests {
             try cell(name, file).subviews.compactMap { $0 as? CloudBadge }.contains { !$0.isHidden }
         }
         #expect(try column.isHidden && nameBadge("a.mov"))
-        #expect(try !nameBadge("b.mov"))
+        #expect(try nameBadge("b.mov") && !nameBadge("d.txt"))
         let item = try #require(browser.outlineView.headerView?.menu?.items.first { $0.representedObject as? String == "cloud" })
         #expect(item.title == ListColumn.cloud.title && column.headerToolTip == item.title)
         browser.perform(item.action, with: item)

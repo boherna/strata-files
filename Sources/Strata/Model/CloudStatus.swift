@@ -18,8 +18,9 @@ package nonisolated enum CloudStatus: Sendable, Equatable {
     case waitingToUpload
     /// Here, and in the cloud (Remove Download frees the space).
     case downloaded
-    /// The folder's own metadata says nothing about the availability of its children.
+    /// The folder's own metadata says nothing about the availability of its children. `read` looks through them.
     case folder
+    /// A folder that is here and in the cloud, with items in it that are only in the cloud.
     case partlyDownloaded
 
     package static let keys: Set<URLResourceKey> = [
@@ -41,9 +42,52 @@ package nonisolated enum CloudStatus: Sendable, Equatable {
         }
         let unresolved = values.ubiquitousItemHasUnresolvedConflicts == true || values.ubiquitousItemDownloadingError != nil
             || values.ubiquitousItemUploadingError != nil
-        return ubiquitousStatus(downloading: values.ubiquitousItemIsDownloading, uploading: values.ubiquitousItemIsUploading,
+        let own = ubiquitousStatus(downloading: values.ubiquitousItemIsDownloading, uploading: values.ubiquitousItemIsUploading,
                                 downloadStatus: values.ubiquitousItemDownloadingStatus, uploaded: values.ubiquitousItemIsUploaded,
                                 isDirectory: info.st_mode & S_IFMT == S_IFDIR, dataless: DatalessFile.isDataless(info), unresolved: unresolved)
+        return own == .folder ? folderStatus(url.path) : own
+    }
+
+    /// The state of a folder that is here and in the cloud. iCloud reports only the folder itself, so what it holds
+    /// decides: anything in it only in the cloud, at any depth, and it isn't all here. Past `limit` items it counts as
+    /// here, since folders are read again while they're shown.
+    package static func folderStatus(_ folder: String, limit: Int = 10_000, isDataless: (String, stat) -> Bool = { DatalessFile.isDataless($1) },
+                                     isComing: (String) -> Bool = isComing) -> CloudStatus {
+        var missing: String?
+        visitCloudOnly(in: folder, limit: limit, isDataless: isDataless) { missing = $0; return false }
+        guard let missing else { return .downloaded }
+        return isComing(missing) ? .downloading : .partlyDownloaded
+    }
+
+    /// Whether iCloud is downloading the item, or was asked to.
+    package static func isComing(_ path: String) -> Bool {
+        let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.ubiquitousItemIsDownloadingKey, .ubiquitousItemDownloadRequestedKey])
+        return values?.ubiquitousItemIsDownloading == true || values?.ubiquitousItemDownloadRequested == true
+    }
+
+    /// Visits what is only in the cloud inside `folder`, nearest first, until `visit` returns false. It fetches nothing:
+    /// a folder that is itself only in the cloud is visited but not entered, and links aren't followed.
+    package static func visitCloudOnly(in folder: String, limit: Int = .max, isDataless: (String, stat) -> Bool = { DatalessFile.isDataless($1) },
+                                       cancelled: () -> Bool = { Task.isCancelled }, visit: (String) -> Bool) {
+        DatalessFile.withoutMaterializing {
+            var folders = [folder], next = 0, left = limit
+            while next < folders.count {
+                let parent = folders[next]
+                next += 1
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: parent)) ?? [] {
+                    guard left > 0, !cancelled() else { return }
+                    left -= 1
+                    let path = parent + "/" + name
+                    var info = stat()
+                    guard lstat(path, &info) == 0 else { continue }
+                    if isDataless(path, info) {
+                        guard visit(path) else { return }
+                    } else if info.st_mode & S_IFMT == S_IFDIR {
+                        folders.append(path)
+                    }
+                }
+            }
+        }
     }
 
     package static func ubiquitousStatus(downloading: Bool?, uploading: Bool?, downloadStatus: URLUbiquitousItemDownloadingStatus?,
@@ -77,7 +121,10 @@ package nonisolated enum CloudStatus: Sendable, Equatable {
     package var isActive: Bool { self == .downloading || self == .uploading || self == .waitingToUpload }
     package var isPlaceholder: Bool { self == .cloudOnly || self == .providerOnly }
     package var isPendingDownload: Bool { isPlaceholder || self == .downloading }
-    package var isRemovable: Bool { self == .downloaded }
+    /// Whether Remove Download can free its space: it's in the cloud, and here at least in part.
+    package var isRemovable: Bool { self == .downloaded || self == .partlyDownloaded }
+    /// Whether the state is of a folder iCloud has here, so that what it holds decides between them.
+    package var followsContents: Bool { self == .folder || self == .downloaded || self == .partlyDownloaded }
     package var canDownload: Bool {
         switch self {
         case .cloudOnly, .providerOnly, .outdated, .folder, .partlyDownloaded: true

@@ -4,6 +4,18 @@ import Testing
 @testable import StrataSupport
 
 @Suite struct DiskFillLevelTests {
+    @Test(arguments: [(0.0, DiskFillLevel.normal), (0.799, .normal), (0.8, .warning), (0.899, .warning),
+                      (0.9, .critical), (1.0, .critical)])
+    func levelChangesAtItsThresholds(fraction: Double, level: DiskFillLevel) {
+        #expect(DiskFillLevel(fraction: fraction) == level)
+    }
+
+    @Test func eachLevelHasItsSystemColor() {
+        #expect(DiskFillLevel.normal.color == .systemBlue)
+        #expect(DiskFillLevel.warning.color == .systemYellow)
+        #expect(DiskFillLevel.critical.color == .systemRed)
+    }
+
     @Test func fractionIsTheUsedShareOfTheTotal() {
         #expect(VolumeSpace(free: 250, total: 1000).usage?.fraction == 0.75)
         #expect(VolumeSpace(free: 0, total: 1000).usage?.fraction == 1)

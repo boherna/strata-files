@@ -81,7 +81,7 @@ import os
     }
 
     func canThumbnail(_ entry: FileEntry) -> Bool {
-        guard !cloud.awaitsDownload(entry.locationKey), Self.canThumbnail(entry, copies: copies) else {
+        guard Self.canThumbnail(entry, copies: copies) else {
             invalidate(entry)
             return false
         }
@@ -191,13 +191,14 @@ import os
         let reads = reads
         pending[key]?.preparing = Task { [weak self] in
             let local = await PreviewAvailability.isLocal(entry)
+            let isOnlyInTheCloud = local ? false : await PreviewAvailability.isOnlyInTheCloud(entry)
             let source = local && book ? try? await FileReadSource.local(entry.url) : nil
             guard !Task.isCancelled, let self, self.pending[key]?.generation == generation else {
                 reads.finish(generation)
                 return
             }
             self.pending[key]?.preparing = nil
-            guard local, !book || source.map({ entry.matchesForReading($0.chosen.identity) }) == true else {
+            guard isOnlyInTheCloud || local && (!book || source.map({ entry.matchesForReading($0.chosen.identity) }) == true) else {
                 self.finish(key, generation: generation, nil, cancelled: true, cost: 0)
                 return
             }
@@ -322,7 +323,8 @@ import os
         defer { reads.finish(generation) }
         guard canThumbnail(entry.entry) else { return }
         guard let cgImage else {
-            if !cancelled {
+            // Of a file only in the cloud, Quick Look has the picture its provider keeps. Having none isn't the file's failure.
+            if !cancelled, !cloud.awaitsDownload(entry.entry.locationKey) {
                 // Every file is asked now, so most folders have some files without a thumbnail; keep this bounded.
                 if failed.count >= 50_000 { failed.removeAll(keepingCapacity: true) }
                 failed.insert(key)

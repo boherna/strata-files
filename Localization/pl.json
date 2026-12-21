@@ -24,6 +24,7 @@
     "%@ (Me)": "%@ (Ja)",
     "%@ (undone)": "%@ (cofnięto)",
     "%@ available including reclaimable space": "%@ dostępne, w tym miejsce do odzyskania",
+    "%@ available on iCloud": "Dostępne w iCloud: %@",
     "%@ belongs to “%@”.": "%@ należy do polecenia „%@”.",
     "%@ can’t be compared": "%@ nie do porównania",
     "%@ compressed": "%@ po kompresji",
@@ -32,7 +33,6 @@
     "%@ file size": "Rozmiar plików: %@",
     "%@ fps": "%@ kl./s",
     "%@ free": "%@ wolnego",
-    "%@ free on disk": "%@ wolnego miejsca na dysku",
     "%@ is used by “%@”.": "%@ jest przypisany do polecenia „%@”.",
     "%@ isn’t running.": "%@ nie jest uruchomiony.",
     "%@ named %@": "%@ o nazwie %@",
@@ -358,6 +358,12 @@
       "few": "Nie dodano jeszcze %lld folderów.",
       "many": "Nie dodano jeszcze %lld folderów.",
       "other": "Nie dodano jeszcze %lld folderu."
+    },
+    "%lld more waiting": {
+      "one": "Jeszcze %lld oczekuje",
+      "few": "Jeszcze %lld oczekują",
+      "many": "Jeszcze %lld oczekuje",
+      "other": "Jeszcze %lld oczekuje"
     },
     "%lld moves": {
       "one": "%lld przeniesienie",
@@ -1599,7 +1605,6 @@
     "OneNote notebook package": "Pakiet notesu programu OneNote",
     "OneNote section": "Sekcja programu OneNote",
     "OneNote table of contents": "Spis treści programu OneNote",
-    "Only activity reported for open iCloud folders is shown.": "Wyświetlana jest tylko zgłoszona aktywność w otwartych folderach iCloud.",
     "Only in the cloud": "Tylko w chmurze",
     "Only matching files found by Spotlight will be updated. Offline and unindexed files will stay unchanged.": "Zaktualizowane zostaną tylko pasujące pliki znalezione przez Spotlight. Pliki offline i nieindeksowane pozostaną bez zmian.",
     "Only on the Left": "Tylko po lewej",

@@ -69,13 +69,13 @@ struct DeleteScopeTests {
             .map { try #require(FileEntry(url: tree.url($0))) }
         let status = { (url: URL) -> CloudStatus? in url.lastPathComponent == "waiting.txt" ? .waitingToUpload : .downloaded }
         let targets = chosen.compactMap { CloudAction.removeDownload.target($0, status: status($0.url)) }
-        #expect(targets.map(\.url) == ["a.txt", "a.txt", "b.txt"].map(tree.url))
+        #expect(targets.map(\.url) == ["a.txt", "folder", "a.txt", "b.txt"].map(tree.url))
         var asked: [URL] = []
         let failures = CloudAction.removeDownload.run(targets, status: status, evict: { url in
             asked.append(url)
             if url == tree.url("a.txt") { throw CocoaError(.fileWriteUnknown) }
         })
-        #expect(asked == ["a.txt", "b.txt"].map(tree.url))
+        #expect(asked == ["a.txt", "folder", "b.txt"].map(tree.url))
         #expect(failures.map(\.url) == [tree.url("a.txt")])
         #expect(tree.snapshot() == ["a.txt", "ab.txt", "b.txt", "folder link -> folder", "folder/", "folder/a.txt", "link -> a.txt", "waiting.txt"])
     }
@@ -87,7 +87,7 @@ struct DeleteScopeTests {
         let entries = try tree.snapshot().map { try #require(FileEntry(url: tree.url($0))) }
         let targets = entries.compactMap { CloudAction.removeDownload.target($0, status: status[$0.name]) }
         #expect(targets.map(\.url) == [tree.url("cloud.txt"), tree.url("here.txt")])
-        for state in [CloudStatus.outdated, .syncIssue, .folder, .partlyDownloaded, .local, .downloading, .providerOnly] {
+        for state in [CloudStatus.outdated, .syncIssue, .folder, .local, .downloading, .providerOnly] {
             #expect(entries.allSatisfy { CloudAction.removeDownload.target($0, status: state) == nil })
         }
         #expect(tree.text("plain.txt") == "plain.txt" && tree.text("cloud.txt") == "cloud.txt")
@@ -97,7 +97,8 @@ struct DeleteScopeTests {
         let tree = try TestTree("a.txt", "ab.txt", "link -> a.txt", "folder/inner/in.txt", "folder link -> folder")
         let entries = try ["a.txt", "link", "folder", "folder link", "ab.txt"].map { try #require(FileEntry(url: tree.url($0))) }
         let chosen = entries.compactMap { CloudAction.removeDownload.target($0, status: .downloaded) }
-        #expect(chosen.map(\.url) == [tree.url("a.txt"), tree.url("ab.txt")])
+        #expect(chosen.map(\.url) == [tree.url("a.txt"), tree.url("folder"), tree.url("ab.txt")])
+        // Outside a cloud folder, the state read now refuses them all, and they stay.
         let failures = await CloudAction.removeDownload.perform(chosen, home: tree.root)
         #expect(failures.map(\.url) == chosen.map(\.url))
         #expect(entries.allSatisfy { CloudAction.removeDownload.target($0, status: nil) == nil })
