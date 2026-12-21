@@ -1,8 +1,9 @@
 import AppKit
 import StrataModel
 
-/// How wide each list column's text needs it to be in the folder shown. Only rows that have been on screen are measured,
-/// so a large folder costs nothing extra, and a column grows but never shrinks while you scroll.
+/// With "Automatically fit columns to filenames" on: how wide each list column's text needs it to be in the folder
+/// shown. Only rows that have been on screen are measured, so a large folder costs nothing extra, and a column grows
+/// but never shrinks while you scroll.
 struct ListColumnFit {
     /// A long path, tag list or kind can't push Name out of the list.
     static let maximumWidth: CGFloat = 320
@@ -38,13 +39,28 @@ struct ListColumnFit {
 }
 
 extension BrowserViewController {
+    var fitsColumnsToText: Bool { preferences.fitColumnWidths }
+
+    /// Turned on, the rows on screen are measured now; turned off, the columns stay as they are and yours to resize.
+    @objc func fitColumnWidthsChanged() {
+        columnFit.reset()
+        guard isViewLoaded, fitsColumnsToText else { return }
+        let columns = outlineView.tableColumns.enumerated().filter { !$1.isHidden && $1.identifier != .name }
+        outlineView.enumerateAvailableRowViews { row, _ in
+            for (index, column) in columns {
+                if let cell = row.existingCell(at: index) as? TextCellView { self.fitColumn(column, to: cell) }
+            }
+        }
+    }
+
     /// Notes the text a row shows in `column`, and fits the columns once this pass over the rows is done.
     func fitColumn(_ column: NSTableColumn, to cell: TextCellView) {
-        guard columnFit.show(cell.fittingTextWidth, in: column.identifier), !columnFit.isScheduled else { return }
+        guard fitsColumnsToText, columnFit.show(cell.fittingTextWidth, in: column.identifier), !columnFit.isScheduled else { return }
         columnFit.isScheduled = true
         DispatchQueue.main.async { [weak self] in
-            self?.columnFit.isScheduled = false
-            self?.fitColumnsToText()
+            guard let self else { return }
+            columnFit.isScheduled = false
+            if fitsColumnsToText { fitColumnsToText() }
         }
     }
 

@@ -6,7 +6,10 @@ import Testing
 @MainActor struct ListColumnFitTests {
     let testEnvironment: IndependentEnvironment
 
-    init() throws { testEnvironment = try IndependentEnvironment() }
+    init() throws {
+        testEnvironment = try IndependentEnvironment()
+        testEnvironment.preferences.fitColumnWidths = true
+    }
 
     private func list(_ tree: TestTree, width: CGFloat) async throws -> BrowserViewController {
         let browser = BrowserViewController(services: testEnvironment.services)
@@ -68,6 +71,31 @@ import Testing
         try await settle(browser)
         #expect(modified.width == fitted)
         #expect(truncated(browser) == [])
+    }
+
+    @Test func withTheSettingOffWidthsStayUntilItIsTurnedOn() async throws {
+        testEnvironment.preferences.fitColumnWidths = false
+        let tree = try TestTree("folder/a.txt", "b.txt")
+        let browser = try await list(tree, width: 1000)
+        let kind = try #require(browser.outlineView.tableColumn(withIdentifier: .kind))
+        kind.width = 83; browser.fitNameColumn()
+        browser.load(tree.url("folder"))
+        for _ in 0..<200 where !browser.isLoaded { try await Task.sleep(for: .milliseconds(20)) }
+        try await settle(browser)
+        #expect(kind.width == 83 && browser.columnFit.width(for: kind) == nil)
+
+        _ = truncated(browser)  // Makes the row's cells, as on screen.
+        try await settle(browser)
+        #expect(kind.width == 83 && browser.columnFit.width(for: kind) == nil)
+        testEnvironment.preferences.fitColumnWidths = true
+        try await settle(browser)
+        #expect(kind.width > 83 && kind.width == browser.columnFit.width(for: kind))
+        #expect(truncated(browser) == [])
+
+        let fitted = kind.width
+        testEnvironment.preferences.fitColumnWidths = false
+        try await settle(browser)
+        #expect(kind.width == fitted)
     }
 
     @Test func aWidthSetByHandStaysUntilAnotherFolder() {
