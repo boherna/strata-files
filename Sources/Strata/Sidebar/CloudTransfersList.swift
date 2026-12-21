@@ -159,11 +159,11 @@ final class CloudTransferCell: NSTableCellView {
         NSLayoutConstraint.activate([
             textToEdge,
             stopButton.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stopButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stopButton.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             stopButton.widthAnchor.constraint(equalToConstant: 20),
             stopButton.heightAnchor.constraint(equalToConstant: 20),
             icon.leadingAnchor.constraint(equalTo: leadingAnchor),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: 18),
             name.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
             name.trailingAnchor.constraint(equalTo: bar.trailingAnchor),

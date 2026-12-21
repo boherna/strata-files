@@ -377,6 +377,11 @@ import Testing
             return cell
         }
         #expect(try (0..<4).map { try cell($0).stopButton.isHidden } == [false, false, true, true])
+        for row in 0..<4 {
+            let cell = try cell(row), icon = try #require(cell.subviews.compactMap { $0 as? NSImageView }.first)
+            func middle(_ view: NSView) -> CGFloat { view.alignmentRect(forFrame: view.frame).midY }
+            #expect(abs(middle(icon) - middle(cell.bar)) <= 0.5 && abs(middle(cell.stopButton) - middle(cell.bar)) <= 0.5)
+        }
         #expect(try cell(1).bar.frame.maxX < cell(1).stopButton.frame.minX && cell(3).bar.frame.maxX > cell(1).bar.frame.maxX)
         try cell(1).stopButton.performClick(nil)
         #expect([first, second, fixed, upload].map(\.isCancelled) == [false, true, false, false])
