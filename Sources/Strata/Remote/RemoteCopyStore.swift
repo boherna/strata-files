@@ -3,9 +3,12 @@ import Foundation
 /// A server environment's copy locations and server lookup travel together. Paths from another environment never
 /// resolve here, even when both environments use the same saved server ID.
 package nonisolated struct RemoteCopyStore: Sendable {
+    /// Copies of the same store keep this identity. A path alone cannot identify its server lookup.
+    package let ownerID = UUID()
     package let root: URL
     private let rootPath: String
     private let lookup: @Sendable (String) -> RemoteServer?
+    let spellings = RemoteSpellings()
 
     package static let shared = RemoteCopyStore(
         root: SecureStorage.Context.shared.caches.appending(path: "Servers.noindex", directoryHint: .isDirectory),
@@ -17,17 +20,15 @@ package nonisolated struct RemoteCopyStore: Sendable {
         lookup = server
     }
 
-    package func contains(_ url: URL) -> Bool { contains(path: url.lexicallyStandardized.path) }
+    package func contains(_ url: URL) -> Bool { url.isFileURL && contains(path: PathSpelling.short(url)) }
 
     func contains(path: String) -> Bool {
-        path == rootPath || path.hasPrefix(rootPath + "/")
+        FilePathKey(rootPath).contains(FilePathKey(path))
     }
 
     package func server(containing url: URL) -> (server: RemoteServer, top: URL)? {
-        let path = url.lexicallyStandardized.path
-        guard path.hasPrefix(rootPath + "/") else { return nil }
-        let id = path.dropFirst(rootPath.count + 1).split(separator: "/", maxSplits: 1).first.map(String.init) ?? ""
-        guard RemoteServer.isValidID(id), let server = lookup(id), server.id == id else { return nil }
+        guard url.isFileURL, let id = FilePathKey(url).firstComponent(under: FilePathKey(rootPath)),
+              RemoteServer.isValidID(id), let server = lookup(id), server.id == id else { return nil }
         return (server, top(of: id))
     }
 
@@ -56,7 +57,7 @@ package nonisolated struct RemoteCopyStore: Sendable {
     /// A directly opened folder may have no cached parents. Create only the path the server just listed,
     /// and bind the writer to the directory we reached without following a replacement link.
     func prepareListing(_ path: String, on server: RemoteServer) throws -> FileIdentity {
-        let parts = ContainerCopies.normalized(path)
+        let parts = PathSpelling.normalizedComponents(path)
         guard parts.allSatisfy(CopyWriter.acceptsName) else { throw CocoaError(.fileReadInvalidFileName) }
         return try withServerDirectory(server, subfolders: parts) { directory in
             var info = stat()
@@ -98,8 +99,18 @@ package nonisolated struct RemoteCopyStore: Sendable {
         return child
     }
 
+    package var nameSnapshot: RemoteNameSnapshot { spellings.snapshot }
+
+    package func serverPath(of url: URL, top: URL) -> String? {
+        nameSnapshot.path(of: url, top: top)
+    }
+
+    package func matches(_ url: URL, path: String, top: URL) -> Bool {
+        nameSnapshot.matches(url, path: path, top: top)
+    }
+
     package func displayPath(_ url: URL) -> String? {
-        guard let (server, top) = server(containing: url), let path = RemoteCopies.remotePath(of: url, top: top) else { return nil }
+        guard let (server, top) = server(containing: url), let path = serverPath(of: url, top: top) else { return nil }
         switch server.kind {
         case .ftp:
             var endpoint = server
@@ -109,9 +120,9 @@ package nonisolated struct RemoteCopyStore: Sendable {
         case .azure, .googleStorage:
             guard path != "/" else { return server.address }
             let separator = server.browsesBuckets ? "" : "/"
-            return server.address + separator + S3Signer.encode(String(path.dropFirst()), keepSlash: true)
+            return server.address + separator + S3Signer.encode(String(path.unicodeScalars.dropFirst()), keepSlash: true)
         case .s3:
-            if server.browsesBuckets { return path == "/" ? server.address : "s3://" + path.dropFirst() }
+            if server.browsesBuckets { return path == "/" ? server.address : "s3://" + String(path.unicodeScalars.dropFirst()) }
             return "s3://\(server.bucket ?? "")\(path == "/" ? "" : path)"
         }
     }
@@ -125,6 +136,7 @@ package nonisolated struct RemoteCopyStore: Sendable {
     /// One server's copy, gone (disconnecting, removing the server).
     package func remove(_ id: String) {
         guard RemoteServer.isValidID(id) else { return }
+        spellings.forget(under: top(of: id))
         let parent = open(rootPath, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard parent >= 0 else { return }
         defer { close(parent) }
@@ -133,6 +145,7 @@ package nonisolated struct RemoteCopyStore: Sendable {
 
     /// Moves every copy aside (instantly) for `removeSetAside` to delete: at quit, and at launch for what a crash left.
     package func setAsideForRemoval() {
+        spellings.removeAll()
         guard FileManager.default.fileExists(atPath: rootPath) else { return }
         let aside = root.deletingLastPathComponent().appending(path: "Servers-removed-\(UUID().uuidString).noindex")
         try? FileManager.default.moveItem(at: root, to: aside)

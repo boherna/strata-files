@@ -2,11 +2,11 @@ import Foundation
 
 /// Only a continuously open directory can provide fresh evidence that a name still refers to it.
 /// A saved identity, including one used for Undo, must keep matching its original birth time.
-nonisolated final class OpenDirectory: Sendable {
+nonisolated package final class OpenDirectory: Sendable {
     private let descriptor: Int32
-    let original: FileIdentity
+    package let original: FileIdentity
 
-    init(taking descriptor: Int32) throws {
+    package init(taking descriptor: Int32) throws {
         do {
             original = try FileIdentity.read(descriptor: descriptor)
             self.descriptor = descriptor
@@ -25,15 +25,15 @@ nonisolated final class OpenDirectory: Sendable {
 
     deinit { close(descriptor) }
 
-    func withDescriptor<T>(_ body: (Int32) throws -> T) rethrows -> T {
+    package func withDescriptor<T>(_ body: (Int32) throws -> T) rethrows -> T {
         try withExtendedLifetime(self) { try body(descriptor) }
     }
 
-    func verify(reopened: Int32) throws {
+    package func verify(reopened: Int32) throws {
         try verify(on: reopened) { try FileIdentity.read(descriptor: reopened) }
     }
 
-    func verify(in parent: Int32, named name: String) throws {
+    package func verify(in parent: Int32, named name: String) throws {
         try verify(on: parent) { try FileIdentity.read(in: parent, named: name) }
     }
 

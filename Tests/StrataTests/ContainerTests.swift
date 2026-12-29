@@ -285,12 +285,14 @@ struct ContainerTests {
         #expect(ContainerCopies.copyLinkTarget("/", at: "/a/link") == "..")
         #expect(ContainerCopies.copyLinkTarget("/proc/mounts", at: "/etc/mtab") == "../proc/mounts")
         #expect(ContainerCopies.copyLinkTarget("", at: "/x") == nil)
-        #expect(ContainerCopies.normalized("/a/./b/../../../c") == ["c"])
-        for name in ["", ".", "..", "a/b", "a\0b", String(repeating: "x", count: 256)] {
+        #expect(PathSpelling.normalizedComponents("/a/./b/../../../c") == ["c"])
+        #expect(ContainerCopies.copyLinkTarget("/\u{301}name", at: "/a/b/link") == "../../\u{301}name")
+        for name in ["", ".", "..", "a/b", "a/\u{301}b", "a\0b", String(repeating: "x", count: 256)] {
             #expect(!ContainerCopies.isSafeName(name), "\(name.debugDescription)")
         }
         #expect(ContainerCopies.isSafeName("..hidden") && ContainerCopies.isSafeName("name with spaces"))
         let top = URL(fileURLWithPath: "/tmp/copy/files")
+        #expect(ContainerCopies.containerPath(of: top.appending(path: "\u{301}folder"), top: top) == "/\u{301}folder")
         #expect(ContainerCopies.containerPath(of: top.appending(path: "etc/hosts"), top: top) == "/etc/hosts")
         #expect(ContainerCopies.containerPath(of: top, top: top) == "/")
         #expect(ContainerCopies.containerPath(of: URL(fileURLWithPath: "/tmp/copy/filesX"), top: top) == nil)
@@ -317,7 +319,8 @@ struct ContainerTests {
             ListedEntry(name: "../escape", kind: .file, size: 1, mode: 0o644, modified: date, linkTarget: ""),
             ListedEntry(name: "fifo", kind: .other, size: 0, mode: 0o644, modified: date, linkTarget: ""),
         ]
-        let eager = try CopyWriter.apply(entries, contents: ["hosts": Data("127.0.0.1".utf8)], to: folder, containerPath: "/etc")
+        let eager = try CopyWriter.apply(entries, contents: [FilePathKey("hosts"): Data("127.0.0.1".utf8)],
+                                         to: folder, containerPath: "/etc").eager
         #expect(try String(contentsOf: outside, encoding: .utf8) == "keep me")
         #expect(try String(contentsOf: folder.appending(path: "hosts"), encoding: .utf8) == "127.0.0.1")
         let big = try FileManager.default.attributesOfItem(atPath: folder.appending(path: "big.db").path)
@@ -629,7 +632,8 @@ struct ContainerTests {
             ListedEntry(name: "README", kind: .file, size: 5, mode: 0o644, modified: date, linkTarget: ""),
             ListedEntry(name: "readme", kind: .file, size: 7, mode: 0o644, modified: date, linkTarget: ""),
         ]
-        _ = try CopyWriter.apply(entries, contents: ["README": Data("upper".utf8), "readme": Data("lowerrr".utf8)], to: folder, containerPath: "/")
+        let files = [FilePathKey("README"): Data("upper".utf8), FilePathKey("readme"): Data("lowerrr".utf8)]
+        _ = try CopyWriter.apply(entries, contents: files, to: folder, containerPath: "/")
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["README"])
         #expect(try String(contentsOf: folder.appending(path: "README"), encoding: .utf8) == "upper")
         // Listed again, the same way: nothing is removed.
@@ -648,7 +652,8 @@ struct ContainerTests {
             ListedEntry(name: "README", kind: .file, size: 5, mode: 0o644, modified: date, linkTarget: ""),
             ListedEntry(name: "readme", kind: .file, size: 7, mode: 0o644, modified: date, linkTarget: ""),
         ]
-        _ = try CopyWriter.apply(entries, contents: ["README": Data("upper".utf8), "readme": Data("lowerrr".utf8)], to: folder, containerPath: "/")
+        let files = [FilePathKey("README"): Data("upper".utf8), FilePathKey("readme"): Data("lowerrr".utf8)]
+        _ = try CopyWriter.apply(entries, contents: files, to: folder, containerPath: "/")
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == ["README", "readme"])
         // Listed again with one gone: only that one goes.
         _ = try CopyWriter.apply([entries[0]], contents: [:], to: folder, containerPath: "/")

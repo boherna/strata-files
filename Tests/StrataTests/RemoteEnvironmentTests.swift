@@ -73,7 +73,7 @@ struct RemoteEnvironmentTests {
         let services: BrowserServices
 
         init(_ tree: TestTree, folder: String, notifications: NotificationCenter, saved: [RemoteServer] = [],
-             reader: DirectoryReader? = DirectoryReader { _, _, _ in [] }) throws {
+             reader: DirectoryReader? = DirectoryReader { _, _, _ in [] }, windows: BrowserWindows = .headless) throws {
             preferences = try Prefs.isolated()
             preferences.defaults.set(try JSONEncoder().encode(saved), forKey: "remoteServers")
             preferences.showIconPreviews = false
@@ -86,12 +86,17 @@ struct RemoteEnvironmentTests {
                 transfers: TransferQueue(preferences: preferences, history: OperationLog(storage: storage, copies: copies),
                                          copies: copies),
                 visits: Frecency(preferences: preferences.defaults),
-                windows: .headless,
+                windows: windows,
                 remote: remote,
                 containers: testEnvironment.services.containers,
                 containerStore: testEnvironment.services.containerStore,
                 clipboard: testEnvironment.services.clipboard,
                 directories: reader)
+        }
+
+        func connectionSheet(editing: SavedConnection? = nil) -> ConnectToServerController {
+            ConnectToServerController(editing: editing, settings: services.connectionSettings, shares: remote.shares,
+                                      mounts: ServerMountSession(mounter: .unavailable), connections: remote.connections, sshHosts: { [] })
         }
     }
 
@@ -101,6 +106,40 @@ struct RemoteEnvironmentTests {
     }
 
     // MARK: - SFTP starting folders
+
+    @Test func remoteEditorsReopenOnlyTheExactNameAndReleaseACancelledDraft() throws {
+        _ = NSApplication.shared
+        let tree = try TestTree(), owner = try RemoteServer.sftp(from: "fixture.invalid").get()
+        var shown: [NSWindow] = [], windows = BrowserWindows.headless
+        windows.show = { shown.append($0) }
+        let env = try Environment(tree, folder: "drafts", notifications: NotificationCenter(), saved: [owner], windows: windows)
+        let editors = env.services.remoteEditors, editor = tree.url("Example.app")
+        let cancel = try #require(editors.open(server: owner, path: "/Café", editor: editor, origin: { true }))
+        #expect(editors.open(server: owner, path: "/Café", editor: editor, origin: { true }) == nil)
+        let other = editors.open(server: owner, path: "/Cafe\u{301}", editor: editor, origin: { true })
+        defer { other?() }
+        try #require(shown.count == 3)
+        #expect(shown[0] === shown[1] && shown[1] !== shown[2])
+        #expect(other != nil)
+        cancel()
+        let reopened = try #require(editors.open(server: owner, path: "/Café", editor: editor, origin: { true }))
+        defer { reopened() }
+        #expect(shown.last !== shown[0])
+        cancel()
+        #expect(editors.open(server: owner, path: "/Café", editor: editor, origin: { true }) == nil)
+        #expect(env.network.logins.withLock { $0.isEmpty })
+    }
+
+    @Test func closingAnEditorDuringPresentationNeverStartsCheckout() throws {
+        _ = NSApplication.shared
+        let tree = try TestTree(), owner = try RemoteServer.sftp(from: "fixture.invalid").get()
+        var windows = BrowserWindows.headless
+        windows.show = { $0.close() }
+        let env = try Environment(tree, folder: "drafts", notifications: NotificationCenter(), saved: [owner], windows: windows)
+        let cancel = env.services.remoteEditors.open(server: owner, path: "/file", editor: tree.url("Example.app"), origin: { true })
+        #expect(cancel == nil)
+        #expect(env.network.logins.withLock { $0.isEmpty })
+    }
 
     private func withConnectedServer(_ server: RemoteServer, using backend: Backend,
                                      check: @MainActor (BrowserServices) async throws -> Void) async throws {
@@ -190,19 +229,29 @@ struct RemoteEnvironmentTests {
         }
     }
 
-    @Test func reopeningAnSFTPFolderAfterItsParentListingRemovedTheCopy() async throws {
+    @Test(arguments: [true, false])
+    func reopeningAnSFTPFolderAfterItsCopyIsRemoved(byParentListing: Bool) async throws {
         let server = try RemoteServer.sftp(from: "storagebox/Team%20files").get()
         let backend = Backend()
         try await withConnectedServer(server, using: backend) { services in
             let remote = services.remote
             let opened = try await remote.browsing.open(server)
-            // A server can omit a folder from its parent's listing but still let us open it by name.
-            await remote.files.refresh(remote.copies.top(of: server.id))
+            let top = remote.copies.top(of: server.id)
+            let cached = top.appending(path: "Team files", directoryHint: .isDirectory)
+            try #require(opened.path == cached.path)
+            if byParentListing {
+                // A server can omit a folder from its parent's listing but still let us open it by name.
+                await remote.files.refresh(top)
+            } else {
+                // A missing cache folder can go unnoticed until the next open, while its listing is fresh.
+                try #require(rmdir(cached.path) == 0)
+            }
             try #require(!FileManager.default.fileExists(atPath: opened.path))
             let reopened = try await remote.browsing.open(server)
             #expect(reopened == opened)
             #expect(FileManager.default.fileExists(atPath: reopened.path))
-            #expect(backend.requests == ["/Team files", "/", "/Team files"])
+            let expected = byParentListing ? ["/Team files", "/", "/Team files"] : ["/Team files", "/Team files"]
+            #expect(backend.requests == expected)
         }
     }
 
@@ -451,6 +500,68 @@ struct RemoteEnvironmentTests {
         #expect(left.services.workspaces.help(workspace) == "Left")
         #expect(right.services.workspaces.help(workspace) == a.id)
         #expect(left.network.logins.withLock { $0.isEmpty } && right.network.logins.withLock { $0.isEmpty })
+        #expect(tree.snapshot() == before)
+    }
+
+    private func connectAndDisconnect(_ form: ConnectToServerController, in environment: Environment,
+                                      expectingSecret secret: String?) async throws -> RemoteServer {
+        let connect = try #require(views(form.view, of: NSButton.self).first { $0.action == NSSelectorFromString("connect:") })
+        try #require(connect.sendAction(connect.action, to: connect.target))
+        await (try #require(form.connecting)).value
+        let saved = try #require(environment.remote.servers.all.first)
+        await environment.remote.sessions.disconnect(saved.id)
+        let logins = environment.network.logins.withLock { $0 }
+        #expect(logins.map(\.0) == [saved])
+        #expect(logins.first?.1 == secret)
+        return saved
+    }
+
+    @Test func theNativeSheetConnectsToTigrisWithTheExactAccessKeyID() async throws {
+        _ = NSApplication.shared
+        let tree = try TestTree("fixture/keep")
+        let environment = try Environment(tree, folder: "fixture", notifications: NotificationCenter())
+        let before = tree.snapshot()
+        environment.services.connectionSettings.kind = .s3
+        let form = environment.connectionSheet()
+        let fields = views(form.view, of: NSTextField.self).filter { $0.isEditable && !$0.isHiddenOrHasHiddenAncestor }
+        try #require(fields.count == 6)
+        let region = fields[2], endpoint = fields[3], keyID = fields[4]
+        let secret = try #require(fields.last as? NSSecureTextField)
+        region.stringValue = "auto"
+        endpoint.stringValue = "t3.storage.dev"
+        keyID.stringValue = "tid_ExampleKey_123"
+        secret.stringValue = "tsec_test_only"
+        let saved = try await connectAndDisconnect(form, in: environment, expectingSecret: "tsec_test_only")
+        #expect(saved.kind == .s3 && saved.host == "t3.storage.dev" && saved.region == "auto")
+        #expect(saved.accessKeyID == "tid_ExampleKey_123")
+        #expect(environment.network.backend.requests == ["/"])
+        #expect(tree.snapshot() == before)
+    }
+
+    @Test(arguments: [ServerConnectionSettings.Kind.ftp, .sftp])
+    func theNativeSheetSavesAndReopensTheSameLogin(_ kind: ServerConnectionSettings.Kind) async throws {
+        _ = NSApplication.shared
+        let tree = try TestTree("fixture/keep")
+        let environment = try Environment(tree, folder: "fixture", notifications: NotificationCenter())
+        defer { withExtendedLifetime(environment) {} }
+        let before = tree.snapshot()
+        environment.services.connectionSettings.kind = kind
+        let form = environment.connectionSheet()
+        let address = "user%40example.com@fixture.invalid"
+        let field = try #require(views(form.view, of: NSComboBox.self).first)
+        field.stringValue = address
+        if kind == .ftp {
+            let password = try #require(views(form.view, of: NSSecureTextField.self).first { !$0.isHiddenOrHasHiddenAncestor })
+            password.stringValue = "typed password"
+        }
+        let saved = try await connectAndDisconnect(form, in: environment, expectingSecret: kind == .ftp ? "typed password" : nil)
+        #expect(saved.user == "user@example.com" && saved.host == "fixture.invalid")
+        let editing = environment.connectionSheet(editing: .server(saved))
+        let canonical = (kind == .ftp ? "ftpes://" : "sftp://") + address
+        #expect(views(editing.view, of: NSComboBox.self).first?.stringValue == canonical)
+        let item = environment.remote.copies.top(of: saved.id).appending(path: "notes")
+        let path = kind == .ftp ? canonical + "/notes" : "user@example.com@fixture.invalid:/notes"
+        #expect(environment.remote.copies.displayPath(item) == path)
         #expect(tree.snapshot() == before)
     }
 

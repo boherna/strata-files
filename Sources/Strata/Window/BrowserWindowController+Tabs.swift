@@ -56,7 +56,7 @@ extension BrowserWindowController {
     }
 
     var canChangeTabs: Bool {
-        !isClosed && window?.attachedSheet == nil && !allPanes.contains { $0.browser.renameConfirmationPending }
+        canChangeSides && window?.attachedSheet == nil && !allPanes.contains { $0.browser.renameConfirmationPending }
     }
 
     /// Ends a text edit while its tab is still on show, the way clicking into the other pane does, then asks again:
@@ -64,7 +64,12 @@ extension BrowserWindowController {
     func prepareTabChange() -> Bool {
         guard canChangeTabs else { return false }
         if let window, let editor = window.firstResponder as? NSTextView, editor.isFieldEditor {
-            guard window.makeFirstResponder(nil) else { return false }
+            // A field delegate can change the tabs or begin another drag before AppKit returns.
+            let previous = sides, focused = pane, preview = tabFileDrag
+            guard window.makeFirstResponder(nil), pane === focused, tabFileDrag === preview,
+                  sides.elementsEqual(previous, by: {
+                      $0.container === $1.container && $0.shown == $1.shown && $0.tabs.elementsEqual($1.tabs, by: ===)
+                  }) else { return false }
         }
         return canChangeTabs
     }
@@ -88,7 +93,7 @@ extension BrowserWindowController {
         guard let side = side(of: tab), prepareTabChange() else { return false }
         let sideHasFocus = sides[side].pane === pane
         putOnShow(tab, inSide: side)
-        if sideHasFocus { window?.makeFirstResponder(tab.browser.focusView) }
+        if sideHasFocus { tab.browser.focus(in: window) }
         keepFocusInFocusedPane()
         return true
     }
@@ -137,6 +142,20 @@ extension BrowserWindowController {
         putOnShow(tab, inSide: target)
         focus(tab)
         return true
+    }
+
+    /// View ▸ Swap Panes: each side goes where the other was, with its tabs and all they have and do. The focus stays with
+    /// its pane, so the next command reaches the same files.
+    @objc func swapPanes(_ sender: Any?) {
+        guard isDualPane, prepareTabChange(), let moving = sides.first(where: { $0.pane !== pane }) else { return }
+        changeSides {
+            guard split.panes.moveAcross(moving.container), !isClosed else { return }
+            sides.swapAt(0, 1)
+            moving.pane.browser.reattached()
+            keepFocusInFocusedPane()
+            invalidateComparisonsIfNeeded()
+            updateHeaders()
+        }
     }
 
     /// Moves `tab` within its side to `index` (an index into the list without it); the tab on show stays on show.
@@ -188,6 +207,16 @@ extension BrowserWindowController {
             guard let self, let target = tab(withID: id) else { return nil }
             return dragToken(for: target)
         }
+        strip.fileDrop = { [weak self, weak container] id, info in
+            guard let self, canChangeTabs, let side = sides.first(where: { $0.container === container }),
+                  let tab = side.tabs.first(where: { ObjectIdentifier($0) == id }) else { return nil }
+            return PaneTabFileDrop(info, on: tab)
+        }
+        strip.onFileHover = { [weak self] id, drag in
+            guard let self, let target = tab(withID: id) else { return }
+            previewTab(target, drag: drag)
+        }
+        strip.onFileDragEnd = { [weak self] drag in self?.endTabPreview(drag: drag) }
         strip.onDrop = { [weak self, weak container] token, position in
             guard let self, let side = sides.firstIndex(where: { $0.container === container }) else { return false }
             return dropTab(token: token, onSide: side, at: position)
@@ -255,7 +284,7 @@ extension BrowserWindowController {
 
     private func focus(_ tab: Pane) {
         activate(tab)
-        window?.makeFirstResponder(tab.browser.focusView)
+        tab.browser.focus(in: window)
     }
 
     private func keepFocusInFocusedPane() {

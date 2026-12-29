@@ -1,29 +1,30 @@
 import AppKit
 
 final class SidebarViewController: NSViewController {
-    /// The home Trash's symbol as last read (`Trash.homeSymbol`), and which read that was.
+    private let readTrashSymbol: @MainActor () async -> String
+    private(set) var trashRead: Task<Void, Never>?
     private var trashSymbol = "trash"
-    private var trashReads = 0
     let services: BrowserServices
     let fileDrops: SidebarFileDrops
     var preferences: Prefs { services.preferences }
 
-    init(services: BrowserServices) {
+    init(services: BrowserServices, readTrashSymbol: @escaping @MainActor () async -> String = { await Trash.homeSymbol() }) {
         self.services = services
-        fileDrops = SidebarFileDrops(transfers: services.transfers, places: services.places, shares: services.remote.shares)
+        self.readTrashSymbol = readTrashSymbol
+        fileDrops = SidebarFileDrops(services: services)
         shareLocations = ShareLocations(shares: [], snapshot: services.places.snapshot)
-        tree = FolderTreeController(places: services.places, home: services.homeFolder, workspace: services.workspaceNotifications,
-                                    transfers: services.transfers, preferences: services.preferences,
-                                    remote: services.remote, copies: services.copies,
-                                    containerStore: services.containerStore, clipboard: services.clipboard,
-                                    watchBudget: .shared)
+        tree = FolderTreeController(services: services, watchBudget: .shared)
         super.init(nibName: nil, bundle: nil)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    isolated deinit { cloudRead?.cancel() }
+    isolated deinit {
+        stopObservingChanges()
+        cloudRead?.cancel()
+        trashRead?.cancel()
+    }
 
     var onSelect: ((SidebarTarget) -> Void)?
     /// "Open in New Tab" from the context menu.
@@ -70,8 +71,6 @@ final class SidebarViewController: NSViewController {
     private var suppressSelection = false
     private var current: SidebarTarget?
     private var chosenRow: (group: String, target: SidebarTarget)?
-    /// Whether the current drag may go on the Trash, worked out once per drag.
-    private var trashVerdict: (drag: Int, operation: NSDragOperation)?
     private var sectionDrop: (drag: Int, order: [String])?
 
     override func loadView() {
@@ -176,7 +175,9 @@ final class SidebarViewController: NSViewController {
         for name in [Notification.Name.sidebarHiddenChanged, .sidebarDevicesChanged] {
             preferences.notifications.addObserver(self, selector: #selector(sidebarLayoutChanged(_:)), name: name, object: preferences)
         }
-        for name in [Notification.Name.trashChanged, .operationLogChanged, NSApplication.didBecomeActiveNotification] {
+        NotificationCenter.default.addObserver(self, selector: #selector(trashMayHaveChanged),
+                                               name: .operationLogChanged, object: services.transfers.history)
+        for name in [Notification.Name.trashChanged, NSApplication.didBecomeActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(trashMayHaveChanged), name: name, object: nil)
         }
     }
@@ -358,10 +359,21 @@ final class SidebarViewController: NSViewController {
         diskRowsChanged()
     }
 
+    private func stopObservingChanges() {
+        preferences.notifications.removeObserver(self)
+        services.remote.notifications.removeObserver(self)
+        services.workspaceNotifications.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
+    }
+
     func stopBackgroundWork() {
-        fileDrops.cancel()
-        tree.fileDrops.cancel()
         stopped = true
+        stopObservingChanges()
+        springLoader.cancel()
+        fileDrops.cancel()
+        tree.stopBackgroundWork()
+        trashRead?.cancel()
+        trashRead = nil
         cloudRead?.cancel()
         cloudRead = nil
         updateCloudActivity()
@@ -741,10 +753,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         }
         guard let target = resting else { return [] }
         if Trash.isTrash(target) {
-            if let verdict = trashVerdict, verdict.drag == info.draggingSequenceNumber { return verdict.operation }
-            let operation: NSDragOperation = Self.canTrash(urls, copies: copies, mounts: MountPoints.current()) ? .delete : []
-            trashVerdict = (info.draggingSequenceNumber, operation)
-            return operation
+            return fileDrops.trashOperation(info) { Self.canTrash(urls, copies: copies, mounts: MountPoints.current()) }
         }
         return FileDrop.operation(urls, into: target, info: info, copies: copies)
     }
@@ -771,7 +780,7 @@ extension SidebarViewController: NSOutlineViewDataSource, NSOutlineViewDelegate 
         guard let folder = (item as? SidebarItem)?.folder else { return false }
         let urls = FileDrop.urls(info, copies: copies)
         if Trash.isTrash(folder.url) {
-            guard Self.canTrash(urls, copies: copies, mounts: MountPoints.current()) else { return false }
+            guard fileDrops.allowsTrash(info), Self.canTrash(urls, copies: copies, mounts: MountPoints.current()) else { return false }
             moveToTrash(urls)
             return true
         }
@@ -1082,16 +1091,23 @@ extension SidebarViewController {
     }
 
     @objc private func trashMayHaveChanged() {
-        trashReads += 1
-        let read = trashReads
-        Task { [weak self] in
-            let symbol = await Trash.homeSymbol()
-            guard let self, read == trashReads else { return }
-            trashSymbol = symbol
-            guard let item = sections.lazy.flatMap(\.items).first(where: { $0.url == Trash.home }), item.symbol != symbol else { return }
-            item.symbol = symbol
-            outline.reloadItem(item)
+        guard !stopped else { return }
+        trashRead?.cancel()
+        trashRead = Task { [weak self, readTrashSymbol] in
+            guard !Task.isCancelled else { return }
+            let symbol = await readTrashSymbol()
+            guard let self, !Task.isCancelled else { return }
+            trashRead = nil
+            showTrashSymbol(symbol)
         }
+    }
+
+    private func showTrashSymbol(_ symbol: String) {
+        trashSymbol = symbol
+        tree.showTrashSymbol(symbol)
+        guard let item = sections.lazy.flatMap(\.items).first(where: { $0.url == Trash.home }), item.symbol != symbol else { return }
+        item.symbol = symbol
+        outline.reloadItem(item)
     }
 
     /// Files dropped on the Trash go there like ⌘⌫: undoable, in History, and Put Back knows where they came from.
@@ -1110,18 +1126,22 @@ extension SidebarViewController {
         }
     }
 
-    private func moveToTrash(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
-        let window = view.window
+    @discardableResult
+    func moveToTrash(_ urls: [URL]) -> Task<Void, Never>? {
+        guard !urls.isEmpty, let window = viewIfLoaded?.window else { return nil }
+        let undo = window.undoManager
         let files = services.files
         let present = services.windows.alert
-        Task { @MainActor in
+        return Task { [weak window] in
             do {
-                try await files.trash(urls, undo: window?.undoManager)
+                try await files.trash(urls, undo: undo)
             } catch let noTrash as FileOps.NoTrash {
-                Deletion.confirm(noTrash.urls, in: window, noTrash: true, files: files, canAsk: { true }, present: present) {}
+                guard !Task.isCancelled, FileAlerts.canStillAsk(in: window) else { return }
+                let confirming = Deletion.confirm(.noTrash(noTrash), in: window, files: files, canAsk: { true }, present: present) {}
+                await Deletion.finishPlanning(confirming)
             } catch {
-                if let window { NSAlert(error: error).beginSheetModal(for: window, completionHandler: nil) }
+                guard !Task.isCancelled, FileAlerts.canStillAsk(in: window) else { return }
+                present(NSAlert(error: error), window) { _ in }
             }
         }
     }
@@ -1138,8 +1158,19 @@ final class SavedSearchBox: NSObject {
 }
 
 /// The sidebar's outline, telling the controller when a drag leaves or ends (to stop spring loading).
-final class SidebarOutlineView: NSOutlineView {
+final class SidebarOutlineView: NSOutlineView, FileDragSource {
     var onDragEnd: (() -> Void)?
+    /// Only the folder tree drags files. Places are rearranged with their own pasteboard type.
+    private let draggedCopies: CopyProviders?
+
+    init(draggedCopies: CopyProviders? = nil) {
+        self.draggedCopies = draggedCopies
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { return nil }
+
     /// Return (or Enter) on the selected row; true when it was handled.
     var onReturn: (() -> Bool)?
 
@@ -1160,6 +1191,17 @@ final class SidebarOutlineView: NSOutlineView {
             return nil
         }
         return cell.shownEjectButton(at: convert(point, to: cell))
+    }
+
+    func permissions(for pasteboard: NSPasteboard) -> FileDragPermissions {
+        guard let draggedCopies else { return FileDragPermissions([]) }
+        return FileDragPermissions(pasteboard, copies: draggedCopies)
+    }
+
+    override func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        let mask = super.draggingSession(session, sourceOperationMaskFor: context)
+        guard let draggedCopies else { return mask }
+        return FileDrop.sourceMask(mask, session, copies: draggedCopies)
     }
 
     override func keyDown(with event: NSEvent) {
@@ -1190,6 +1232,7 @@ final class SidebarOutlineView: NSOutlineView {
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
+        DragFacts.end(sender)
         // No super: NSTableView doesn't implement this optional NSDraggingDestination method, and calling it throws
         // inside the drag's completion, which leaves the app unable to start another drag.
         onDragEnd?()

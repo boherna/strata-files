@@ -9,7 +9,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let shared: SettingsWindowController = {
         let services = BrowserServices.shared
         return SettingsWindowController(preferences: services.preferences, userThemes: .shared,
-                                        tags: services.tags, actions: services.customActions)
+                                        tags: services.tags, actions: services.customActions, shortcuts: services.shortcuts)
     }()
     let tagManagement: TagManagement
     private let room: SettingsRoom
@@ -20,7 +20,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     /// `preferences` and `userThemes`: whose color themes Appearance offers, and whose themes folder is read again
     /// as Settings comes forward.
-    init(preferences: Prefs, userThemes: UserThemes, tags: TagStore, actions: CustomActionStore) {
+    init(preferences: Prefs, userThemes: UserThemes, tags: TagStore, actions: CustomActionStore, shortcuts: ShortcutStore) {
         let tagManagement = TagManagement(store: tags)
         self.tagManagement = tagManagement
         self.preferences = preferences
@@ -35,8 +35,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         settingsFocus = focus
         func pane(_ page: SettingsPage, _ symbol: String, _ view: some View) -> NSTabViewItem {
             let title = page.title
-            // Each pane reports its own height, so the window resizes to fit it (like System Settings panes) instead of
-            // leaving short panes floating; a longer pane scrolls (see `fitToScreen`). Its title names it.
+            // Each pane reports its own height. A pane taller than the screen scrolls (see `fitToScreen`).
             let host = NSHostingController(rootView: SettingsPaneView(room: room, focus: focus, page: page, content: view))
             host.sizingOptions = [.preferredContentSize]
             host.title = title
@@ -51,8 +50,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         tabs.addTabViewItem(pane(.terminal, "terminal", TerminalSettings()))
         tabs.addTabViewItem(pane(.appearance, "paintbrush", AppearanceSettings(themes: themeChoices, preferences: preferences)))
         tabs.addTabViewItem(pane(.tags, "tag", TagSettings(editing: TagEditing(management: tagManagement))))
-        tabs.addTabViewItem(pane(.shortcuts, "keyboard", ShortcutSettings()))
-        tabs.addTabViewItem(pane(.actions, "play.circle", ActionSettings(store: actions).settingAnchor(.customActions)))
+        let shortcutSettings = ShortcutSettings(store: shortcuts, window: { [weak tabs] in tabs?.viewIfLoaded?.window })
+        tabs.addTabViewItem(pane(.shortcuts, "keyboard", shortcutSettings))
+        tabs.addTabViewItem(pane(.actions, "play.circle", ActionSettings(store: actions, preferences: preferences)))
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
         // Settings joins Strata’s full-screen Space instead of taking focus back to its old desktop.
@@ -151,7 +151,7 @@ private struct SettingsPaneView<Content: View>: View {
 }
 
 /// A switch can have other writers, such as a browser menu in another window.
-private struct PrefToggle: View {
+struct PrefToggle: View {
     let title: String.LocalizationValue
     let caption: String.LocalizationValue?
     let get: () -> Bool

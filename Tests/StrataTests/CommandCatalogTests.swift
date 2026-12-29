@@ -222,11 +222,12 @@ struct CommandCatalogTests {
             #expect(item.identifier?.rawValue == command.id)
             #expect(item.title == command.title)
         }
-        let commands = DockSearchItems.commands()
+        let shortcuts = testEnvironment.services.shortcuts
+        let commands = DockSearchItems.commands(shortcuts: shortcuts)
         for command in [StrataCommand.newWindow, .goRecents, .showSettings, .toggleShelf, .emptyTrash, .connectToServer, .showShortcuts] {
             let item = commands.first { $0.commandID == command.id }
             #expect(item?.title == command.title)
-            #expect(item?.shortcut == command.shortcut)
+            #expect(item?.shortcut == command.shortcut(in: shortcuts))
         }
         #expect(Set(commands.compactMap(\.commandID)).count == commands.count)
         #expect(dock.build().items.count == 2)
@@ -235,7 +236,6 @@ struct CommandCatalogTests {
     @Test func shortcutOverridesAndAlternatesKeepTheirExistingIdentities() throws {
         let app = NSApplication.shared
         let saved = (app.windowsMenu, app.helpMenu, app.servicesMenu)
-        let preferences = try Prefs.isolated().defaults
         defer {
             app.windowsMenu = saved.0
             app.helpMenu = saved.1
@@ -247,7 +247,7 @@ struct CommandCatalogTests {
             .filter { item in item.action.map { fileActions.contains($0) } == true }
         #expect(fileCommands.count == 3)
         #expect(fileCommands.allSatisfy { $0.target == nil })
-        let shortcuts = ShortcutStore(preferences: preferences)
+        let shortcuts = testEnvironment.services.shortcuts
         shortcuts.install(menu)
         let ids = shortcuts.commands.map(\.id)
         #expect(Set(ids).count == ids.count)
@@ -297,10 +297,9 @@ struct CommandCatalogTests {
         ShortcutStore.Combo(key: item.keyEquivalent, modifiers: item.keyEquivalentModifierMask.rawValue).display
     }
 
-    @Test func tabCommandsHaveTheirOwnIdentitiesAndShortcuts() throws {
-        let preferences = try Prefs.isolated()
-        try withMainMenu { menu in
-            let shortcuts = ShortcutStore(preferences: preferences.defaults)
+    @Test func tabCommandsHaveTheirOwnIdentitiesAndShortcuts() {
+        withMainMenu { menu in
+            let shortcuts = testEnvironment.services.shortcuts
             shortcuts.install(menu)
             let ids = shortcuts.commands.map(\.id)
             for id in ["closeBrowserWindow:", "showNextPaneTab:", "showPreviousPaneTab:", "moveTabToOtherPane:", "performClose:"] {
@@ -326,15 +325,58 @@ struct CommandCatalogTests {
         }
     }
 
+    @Test func swapPanesTakesKeysNoOtherCommandHas() throws {
+        withMainMenu { menu in
+            let shortcuts = testEnvironment.services.shortcuts
+            shortcuts.install(menu)
+            #expect(keys("swapPanes:", in: menu) == "⌃⌘\\")
+            #expect(items(in: menu).filter { keys($0) == "⌃⌘\\" }.count == 1)
+            #expect(shortcuts.commands.contains { $0.id == "swapPanes:" })
+        }
+    }
+
+    @Test func backslashDispatchesTheThreePaneCommandsIndependently() throws {
+        let tree = try TestTree("left/a", "right/b")
+        let before = tree.snapshot()
+        let controller = try window(at: tree.url("left"), other: tree.url("right"))
+        defer { controller.close() }
+        let original = controller.panes
+        try #require(controller.focusTab(original[0]))
+        try withMainMenu { menu in
+            testEnvironment.services.shortcuts.install(menu)
+            for command in [StrataCommand.toggleDualPane, .focusOtherPane, .swapPanes] {
+                let entry = try #require(item(command.id, in: menu))
+                #expect(entry.target == nil)
+                // An unshown window is outside the key-window responder chain.
+                entry.target = controller
+            }
+            func press(_ flags: NSEvent.ModifierFlags) throws -> Bool {
+                // Control-backslash sends U+001C but still has backslash as its unmodified key.
+                let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                    timestamp: 0, windowNumber: controller.window?.windowNumber ?? 0, context: nil,
+                    characters: flags.contains(.control) ? "\u{1C}" : "\\", charactersIgnoringModifiers: "\\",
+                    isARepeat: false, keyCode: 42))
+                return menu.performKeyEquivalent(with: event)
+            }
+            #expect(try press([.command, .control]))
+            #expect(controller.panes.first === original[1] && controller.pane === original[0])
+            #expect(try press([.command, .option]))
+            #expect(controller.panes.first === original[1] && controller.pane === original[1])
+            #expect(try press(.command))
+            #expect(!controller.isDualPane && controller.pane === original[1])
+        }
+        #expect(tree.snapshot() == before)
+    }
+
     @Test func aSavedShortcutWinsOverANewDefault() throws {
-        let preferences = try Prefs.isolated()
+        let preferences = testEnvironment.preferences
         let shiftCommand = NSEvent.ModifierFlags([.command, .shift]).rawValue
         let overridesKey = "shortcutOverrides"
         func install(_ overrides: [String: ShortcutStore.Combo], check: (NSMenu, ShortcutStore) throws -> Void) throws {
             let saved = try JSONEncoder().encode(overrides)
             preferences.defaults.set(saved, forKey: overridesKey)
             try withMainMenu { menu in
-                let shortcuts = ShortcutStore(preferences: preferences.defaults)
+                let shortcuts = testEnvironment.services.shortcuts
                 shortcuts.install(menu)
                 try check(menu, shortcuts)
                 #expect(preferences.defaults.data(forKey: overridesKey) == saved, "Your choices stay exactly as saved.")
@@ -374,11 +416,17 @@ struct CommandCatalogTests {
             #expect(keys("showNextPaneTab:~1", in: menu) == "⌃⇥")
             #expect(keys("showPreviousPaneTab:", in: menu) == "⇧⌘[")
         }
+        let paneKeys = ShortcutStore.Combo(key: "\\", modifiers: NSEvent.ModifierFlags([.command, .control]).rawValue)
+        try install([StrataCommand.focusOtherPane.id: paneKeys]) { menu, shortcuts in
+            #expect(keys(StrataCommand.focusOtherPane.id, in: menu) == paneKeys.display)
+            #expect(keys(StrataCommand.swapPanes.id, in: menu) == "")
+            #expect(shortcuts.live(paneKeys.display) == "")
+        }
         // Without choices every command has its built-in shortcut.
-        try withMainMenu { menu in
+        withMainMenu { menu in
             let builtIn = items(in: menu).map { ($0, keys($0)) }
             preferences.defaults.removeObject(forKey: overridesKey)
-            ShortcutStore(preferences: preferences.defaults).install(menu)
+            testEnvironment.services.shortcuts.install(menu)
             for (item, keys) in builtIn {
                 #expect(self.keys(item) == keys, "\(item.identifier?.rawValue ?? item.title)")
             }

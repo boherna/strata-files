@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import StrataActions
 import StrataArchives
 
@@ -24,6 +25,7 @@ import StrataArchives
         return services
     }
 
+    private let actionLayouts: AnyCancellable
     private var actionLoading: Task<Void, Never>?
 
     private func loadCustomActions() {
@@ -110,6 +112,7 @@ import StrataArchives
                         actionTargets: actionTargets, actionRunner: actionRunner)
     }
 
+    let shortcuts: ShortcutStore
     let customActions: CustomActionStore
     let actionRunner: ActionRunner
     let preferences: Prefs
@@ -186,8 +189,13 @@ import StrataArchives
                  openContainer: (@MainActor @Sendable (String) async throws -> URL)? = nil,
                  tags: TagStore? = nil, cloud: CloudStore? = nil, git: GitStatusStore? = nil, index: FileIndex? = nil,
                  contentRoots: [URL] = [], showSetting: @escaping @MainActor (SettingID) -> Void,
-                 showSettingsPage: @escaping @MainActor (SettingsPage) -> Void, actionTargets: ActionTargets, actionRunner: ActionRunner) {
+                 showSettingsPage: @escaping @MainActor (SettingsPage) -> Void,
+                 actionTargets: ActionTargets, actionRunner: ActionRunner) {
         customActions = CustomActionStore(storage: transfers.history.storage, targets: actionTargets)
+        shortcuts = ShortcutStore(preferences: transfers.preferences, actions: customActions)
+        actionLayouts = customActions.$catalog.sink { [preferences = transfers.preferences] catalog in
+            BrowserToolbar.pruneActions(in: preferences, using: catalog)
+        }
         self.actionRunner = actionRunner
         self.preferences = transfers.preferences
         self.showSetting = showSetting
@@ -203,7 +211,7 @@ import StrataArchives
         self.homeFolder = homeFolder
         self.folderNames = FolderNames(read: FolderNames.read)
         self.remote = remote
-        remoteEditors = RemoteEditWindows(remote: remote, storage: transfers.history.storage)
+        remoteEditors = RemoteEditWindows(remote: remote, storage: transfers.history.storage, show: windows.show)
         self.remoteBrowsing = remoteBrowsing ?? remote.browsing
         self.containers = containers
         self.containerStore = containerStore
@@ -271,8 +279,7 @@ import StrataArchives
     private func configureContentScope() {
         let accessible = contentRoots.filter { !Privacy.measuringWouldPrompt($0, browsing: homeFolder) }
         if contentIndex.scope.configure(enabled: preferences.indexesFiles, roots: accessible, excluding: preferences.indexExcludedFolders) {
-            contentPass.stop()
-            cancelContentRefreshes()
+            cancelContentIndexing()
         }
     }
 
@@ -292,16 +299,14 @@ import StrataArchives
         let id = UUID()
         let task = Task(priority: .utility) { [weak self, contentIndex] in
             defer { self?.contentRefreshes[id] = nil }
-            for url in urls {
-                guard !Task.isCancelled else { return }
-                await contentIndex.refresh(url)
-            }
+            await contentIndex.refreshAndSave(urls)
         }
         contentRefreshes[id] = task
         return task
     }
 
-    private func cancelContentRefreshes() {
+    func cancelContentIndexing() {
+        contentPass.stop()
         for task in contentRefreshes.values { task.cancel() }
         contentRefreshes.removeAll()
     }
@@ -323,8 +328,10 @@ import StrataArchives
     }
 
     isolated deinit {
+        preferences.notifications.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
         actionLoading?.cancel()
-        cancelContentRefreshes()
+        cancelContentIndexing()
         if let gitIntegrationObserver { preferences.notifications.removeObserver(gitIntegrationObserver) }
     }
 }

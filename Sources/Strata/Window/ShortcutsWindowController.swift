@@ -1,8 +1,10 @@
 import AppKit
+import Combine
+import StrataActions
 
 /// ⌘/ and the sidebar's footer button: every shortcut, grouped and searchable.
 final class ShortcutsWindowController: NSWindowController, NSSearchFieldDelegate {
-    static let shared = ShortcutsWindowController()
+    private let store: ShortcutStore
 
     private struct Shortcut {
         let keys: [String]
@@ -85,6 +87,7 @@ final class ShortcutsWindowController: NSWindowController, NSSearchFieldDelegate
         (String(localized: "Panes, Tabs & Windows", comment: "Keyboard shortcuts section"), [
             Shortcut(keys: ["⌘", "\\"], action: "Dual pane on or off"),
             Shortcut(keys: ["tab"], action: "In dual pane: switch pane (also ⌥⌘\\)"),
+            Shortcut(keys: ["⌃", "⌘", "\\"], action: "Swap the two panes"),
             Shortcut(keys: ["F5"], action: "Copy selection to the other pane"),
             Shortcut(keys: ["F6"], action: "Move selection to the other pane"),
             Shortcut(keys: ["⌘", "T"], action: "New tab"),
@@ -103,7 +106,8 @@ final class ShortcutsWindowController: NSWindowController, NSSearchFieldDelegate
     private let search = NSSearchField()
     private let content = NSStackView()
 
-    init(restoresFrame: Bool = true) {
+    init(store: ShortcutStore, restoresFrame: Bool = true) {
+        self.store = store
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 640),
                             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                             backing: .buffered, defer: true)
@@ -154,22 +158,27 @@ final class ShortcutsWindowController: NSWindowController, NSSearchFieldDelegate
         ThemeStyle.bind(panel)
         if restoresFrame { panel.setFrameAutosaveName("StrataShortcuts") }
         rebuild(filter: "")
-        NotificationCenter.default.addObserver(self, selector: #selector(shortcutsChanged), name: .shortcutsChanged, object: nil)
+        shortcutChanges = store.changes.sink { [weak self] _ in self?.shortcutsChanged() }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    @objc private func shortcutsChanged() {
+    private var shortcutChanges: AnyCancellable?
+
+    private func shortcutsChanged() {
         rebuild(filter: search.stringValue)
     }
 
     /// A shortcut's keys as currently set (Settings ▸ Shortcuts may have changed a menu command's): "—" when removed.
-    private static func liveKeys(_ keys: [String]) -> [String] {
+    private func liveKeys(_ keys: [String]) -> [String] {
         // Shown with a typographic minus ("⌘−"); menus spell it "-".
         let builtIn = keys.joined().replacingOccurrences(of: "−", with: "-")
-        let current = ShortcutStore.shared.live(builtIn)
-        guard current != builtIn else { return keys }
+        let current = store.live(builtIn)
+        return current == builtIn ? keys : Self.keycaps(current)
+    }
+
+    private static func keycaps(_ current: String) -> [String] {
         guard !current.isEmpty else { return ["—"] }
         let modifiers = current.prefix { "⌃⌥⇧⌘".contains($0) }
         return modifiers.map(String.init) + [String(current.dropFirst(modifiers.count))]
@@ -188,14 +197,14 @@ final class ShortcutsWindowController: NSWindowController, NSSearchFieldDelegate
     private func rebuild(filter: String) {
         content.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let query = filter.trimmingCharacters(in: .whitespaces).lowercased()
-        for section in Self.sections {
-            let all = section.items.map { (keys: $0.keys, action: String(localized: $0.action)) }
+        func addSection(_ heading: String, _ all: [(keys: [String], action: String)]) {
             let items = query.isEmpty ? all : all.filter {
-                $0.action.lowercased().contains(query) || $0.keys.joined(separator: " ").lowercased().contains(query)
-                    || section.title.lowercased().contains(query)
+                $0.action.lowercased().contains(query) || $0.keys.joined().lowercased().contains(query)
+                    || $0.keys.joined(separator: " ").lowercased().contains(query)
+                    || heading.lowercased().contains(query)
             }
-            guard !items.isEmpty else { continue }
-            let title = NSTextField(labelWithString: section.title)
+            guard !items.isEmpty else { return }
+            let title = NSTextField(labelWithString: heading)
             title.font = .systemFont(ofSize: 13, weight: .semibold)
             content.addArrangedSubview(title)
             content.setCustomSpacing(8, after: title)
@@ -203,11 +212,19 @@ final class ShortcutsWindowController: NSWindowController, NSSearchFieldDelegate
                 content.setCustomSpacing(22, after: previous)
             }
             for item in items {
-                let row = ShortcutRow(keys: Self.liveKeys(item.keys), action: item.action)
+                let row = ShortcutRow(keys: item.keys, action: item.action)
                 content.addArrangedSubview(row)
                 row.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -44).isActive = true
             }
         }
+        for section in Self.sections {
+            addSection(section.title, section.items.map { (liveKeys($0.keys), String(localized: $0.action)) })
+        }
+        addSection(String(localized: "Custom Actions"), store.commands.compactMap { command in
+            guard CustomAction.commandID(command.id) != nil else { return nil }
+            let keys = store.combo(for: command.id).display
+            return keys.isEmpty ? nil : (Self.keycaps(keys), command.title)
+        })
         if content.arrangedSubviews.isEmpty {
             let none = NSTextField(labelWithString: String(localized: "No shortcuts match “\(filter)”."))
             none.textColor = .secondaryLabelColor

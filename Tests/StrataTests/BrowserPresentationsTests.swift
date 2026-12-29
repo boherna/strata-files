@@ -115,7 +115,6 @@ struct BrowserPresentationsTests {
                              metadata: metadata, animated: false)
             // Asked once, then again once what the disk says about the drag has been read.
             func decide(_ drag: FileDrag) async -> (operation: NSDragOperation, item: Int, on: Bool) {
-                defer { drag.draggingPasteboard.releaseGlobally() }
                 var proposed = IndexPath(item: 0, section: 0) as NSIndexPath
                 var dropOperation = NSCollectionView.DropOperation.on
                 _ = controller.validateDrop(drag, proposedIndexPath: &proposed, dropOperation: &dropOperation)
@@ -130,7 +129,7 @@ struct BrowserPresentationsTests {
             #expect(moved.operation == .move && moved.item == 0 && moved.on, "\(controller)")
             let copied = await decide(FileDrag([tree.url("a.txt")], offering: offered, modifiers: .option))
             #expect(copied.operation == .copy && copied.item == 0 && copied.on, "\(controller)")
-            let back = FileDrag([tree.url("shown/inner/inside.txt")], offering: .move, modifiers: .command)
+            let back = FileDrag([tree.url("shown/inner/inside.txt")], from: OfferingSource(offered), modifiers: .command)
             let refused = await decide(back)
             #expect(refused.operation.isEmpty && refused.item == 0 && refused.on && controller.dropHighlight.isHidden)
             // Refusing a drop onto the dragged folder itself must also leave the background alone.

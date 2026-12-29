@@ -103,7 +103,7 @@ final class Pane {
         notices.stop()
         scopeBar?.unbind()
         scopeBar = nil
-        host.pathBar.cancelEditing()
+        host.pathBar.stopBackgroundWork()
         browser.stopBackgroundWork()
         folderEntryRead?.cancel()
         search.stop()
@@ -169,12 +169,9 @@ final class PaneHostViewController: NSViewController {
         ThemeStyle.bind(root, to: .content)
         ThemeStyle.bind(header, to: .content)
         ThemeStyle.bind(statusBar, to: .content)
-        addChild(browser)
         header.translatesAutoresizingMaskIntoConstraints = false
         header.isHidden = true
         header.onClick = { [weak self] in self?.onActivate?() }
-        browser.view.translatesAutoresizingMaskIntoConstraints = false
-        browser.view.clipsToBounds = true
         status.translatesAutoresizingMaskIntoConstraints = false
         let hairline = NSBox()
         hairline.boxType = .separator
@@ -183,6 +180,12 @@ final class PaneHostViewController: NSViewController {
         statusBar.isHidden = true
         statusBar.addSubview(hairline)
         statusBar.addSubview(status)
+        // The browser can restore a selection synchronously and ask this host to update its bars.
+        // Give those callbacks the same root instead of entering loadView a second time.
+        view = root
+        addChild(browser)
+        browser.view.translatesAutoresizingMaskIntoConstraints = false
+        browser.view.clipsToBounds = true
         root.addSubview(browser.view)
         root.addSubview(header)
         root.addSubview(statusBar)
@@ -207,12 +210,10 @@ final class PaneHostViewController: NSViewController {
         ])
         aboveBottom = browser.view.bottomAnchor.constraint(equalTo: root.bottomAnchor)
         aboveStatus = browser.view.bottomAnchor.constraint(equalTo: statusBar.topAnchor)
-        aboveBottom?.isActive = true
         // Clip scrolling files below the toolbar instead of letting them show through gaps in its native glass.
         underToolbar = browser.view.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor)
         underHeader = browser.view.topAnchor.constraint(equalTo: header.bottomAnchor)
-        underToolbar?.isActive = true
-        view = root
+        updateBrowserInsets()
     }
 
     /// A per-pane status line (dual-pane mode), or nil to hide it.
@@ -220,18 +221,23 @@ final class PaneHostViewController: NSViewController {
         loadViewIfNeeded()
         status.show(footer ?? BrowserFooter(), for: footer == nil ? nil : browser)
         statusBar.isHidden = footer == nil
-        hold(footer == nil ? aboveBottom : aboveStatus, over: footer == nil ? aboveStatus : aboveBottom)
+        updateBrowserInsets()
     }
 
     func setHeader(visible: Bool, title: String, symbol: String, active: Bool, showsPathBar: Bool = false) {
         loadViewIfNeeded()
         header.isHidden = !visible
         header.configure(title: title, symbol: symbol, active: active, showsPathBar: showsPathBar)
-        hold(visible ? underHeader : underToolbar, over: visible ? underToolbar : underHeader)
+        updateBrowserInsets()
     }
 
     var headerControls: PaneHeaderControls { header.controls }
     var showsHeader: Bool { !header.isHidden }
+
+    private func updateBrowserInsets() {
+        hold(header.isHidden ? underToolbar : underHeader, over: header.isHidden ? underHeader : underToolbar)
+        hold(statusBar.isHidden ? aboveBottom : aboveStatus, over: statusBar.isHidden ? aboveStatus : aboveBottom)
+    }
 
     /// Switches from one of two contradicting constraints to the other, letting go of the old one first: with both
     /// active for a moment, Auto Layout breaks one of the bar's own constraints to recover.
@@ -345,6 +351,7 @@ private final class PaneHeaderView: NSVisualEffectView, ColorThemeUpdating {
 /// Holds one or two sides of panes side by side.
 final class PaneContainerViewController: NSSplitViewController {
     static let snapDistance: CGFloat = 10
+    private var restoringDivider = false
 
     init(first: NSViewController) {
         super.init(nibName: nil, bundle: nil)
@@ -376,8 +383,25 @@ final class PaneContainerViewController: NSSplitViewController {
         removeSplitViewItem(item)
     }
 
-    /// NSSplitViewController has no implementation of its own to call.
+    /// Puts `host` on the other side of its neighbor. The divider stays where it is, and the neighbor never leaves the
+    /// window, so it keeps the focus.
+    func moveAcross(_ host: NSViewController) -> Bool {
+        splitView.layoutSubtreeIfNeeded()
+        guard splitViewItems.count == 2, splitView.arrangedSubviews.count == 2,
+              let index = splitViewItems.firstIndex(where: { $0.viewController === host }) else { return false }
+        let item = splitViewItems[index], divider = splitView.arrangedSubviews[0].frame.width
+        removeSplitViewItem(item)
+        insertSplitViewItem(item, at: 1 - index)
+        splitView.layoutSubtreeIfNeeded()
+        restoringDivider = true
+        defer { restoringDivider = false }
+        splitView.setPosition(divider, ofDividerAt: 0)
+        return true
+    }
+
+    /// A window resize can leave the divider inside the snap range without the user dragging it there.
     override func splitView(_ splitView: NSSplitView, constrainSplitPosition proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
+        guard !restoringDivider else { return proposed }
         let even = splitView.evenPosition
         return abs(proposed - even) <= Self.snapDistance ? even : proposed
     }

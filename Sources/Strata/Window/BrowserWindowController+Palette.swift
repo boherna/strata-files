@@ -133,7 +133,7 @@ extension BrowserWindowController {
             ? selection ?? BrowserViewController.SelectionTarget(browser: browser, urls: browser.selectedURLs)
             : nil
         return PaletteItem(title: title ?? item.title, subtitle: subtitle, icon: image, kind: .action,
-                           shortcut: shortcut ?? command.shortcut, keywords: keywords, commandID: command.id) { [weak self] in
+                           shortcut: shortcut ?? command.shortcut(in: services.shortcuts), keywords: keywords, commandID: command.id) { [weak self] in
             guard let self, !isClosed else { return }
             if let origin, !origin.matches(browser) { return }
             guard validateCommand(command, item: item), let target = commandTarget(command) else { return }
@@ -198,7 +198,7 @@ extension BrowserWindowController {
         commands.add(.copyDownloadLink)
         commands.add(.objectDetails)
         commands.add(.previewWithMacOS)
-        commands.add(.toggleQuickLook, shortcut: ShortcutStore.shared.live("Space"))
+        commands.add(.toggleQuickLook, shortcut: services.shortcuts.live("Space"))
         commands.add(.addToShelf)
         commands.add(.editTags, keywords: ["Label", "Color"])
         commands.add(.share, keywords: ["AirDrop", "Send", "Mail", "Messages"])
@@ -235,6 +235,7 @@ extension BrowserWindowController {
         commands.add(.toggleFolderTree, title: services.preferences.sidebarShowsTree ? String(localized: "Show Places in Sidebar") : String(localized: "Show Folder Tree in Sidebar"),
                      keywords: ["Tree", "Folders", "Favorites", "Navigation", "Hierarchy"])
         commands.add(.toggleDualPane, title: isDualPane ? String(localized: "Single Pane") : String(localized: "Dual Pane"))
+        commands.add(.swapPanes, keywords: ["Switch", "Exchange", "Flip", "Panels", "Left", "Right"])
         for grouping in FolderGrouping.allCases {
             commands.add(.groupBy(grouping), title: String(localized: "Group By") + " · " + grouping.title)
         }
@@ -262,7 +263,7 @@ extension BrowserWindowController {
         commands.add(.manageConnections, keywords: ["Servers", "Connections", "SFTP", "S3"])
         commands.add(.connectToServer, keywords: ["SMB", "Network", "Share", "Mount", "NAS", "WebDAV"])
         if window?.undoManager?.canUndo == true {
-            commands.custom("undo:", String(localized: "Undo"), "arrow.uturn.backward", ShortcutStore.shared.live("⌘Z")) { [weak self] in
+            commands.custom("undo:", String(localized: "Undo"), "arrow.uturn.backward", services.shortcuts.live("⌘Z")) { [weak self] in
                 self?.window?.undoManager?.undo()
             }
         }

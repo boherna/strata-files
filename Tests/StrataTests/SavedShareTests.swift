@@ -8,6 +8,16 @@ import Testing
         try #require(ShareAddress(ServerConnection.url(from: string).get()))
     }
 
+    @Test(arguments: ["smb", "cifs", "afp", "http", "https"])
+    func aShareKeepsTheAccountAndDropsItsPassword(_ scheme: String) throws {
+        let saved = try address("\(scheme)://user%40example.com:fixture@nas/share")
+        #expect(saved.key.user == "user@example.com" && saved.key.host == "nas")
+        #expect(saved.string == "\(scheme)://user%40example.com@nas/share")
+        #expect(try address("\(scheme)://user@example.com@nas/share").key == saved.key)
+        #expect(try address("\(scheme)://user%2540example.com@nas/share").key != saved.key)
+        #expect(try JSONDecoder().decode(ShareAddress.self, from: JSONEncoder().encode(saved)) == saved)
+    }
+
     @Test func identityIncludesTheAccountPortProtocolAndExactExport() throws {
         let original = try address("smb://user@NAS:1445/Projects%20Team/")
         #expect(try address("cifs://user@nas:1445/Projects Team").key == original.key)
@@ -25,6 +35,16 @@ import Testing
                         "smb://nas:99999999999999999999999/share", "smb://n%00as/share", "smb://user%ff@nas/share",
                         "nfs://nas/a%00b", "smb://h%2Fost/project"] {
             #expect(throws: ServerConnection.Problem.self) { try ServerConnection.url(from: invalid).get() }
+        }
+    }
+
+    @Test func aServerNameIsCheckedDecodedOnEveryMacOS() throws {
+        for invalid in ["smb://n%00as/share", "smb://n%0Aas/share", "smb://n%ffas/share"] {
+            let saved = try JSONEncoder().encode([invalid])
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode([ShareAddress].self, from: saved) }
+        }
+        for (valid, host) in [("smb://B%C3%BCcher/share", "bücher"), ("smb://[fe80::1%25en0]/share", "[fe80::1%en0]")] {
+            #expect(try address(valid).key.host == host)
         }
     }
 

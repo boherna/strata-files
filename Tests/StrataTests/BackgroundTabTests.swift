@@ -480,8 +480,9 @@ import Testing
         private var waiting: CheckedContinuation<Void, Never>?
         var isWaiting: Bool { waiting != nil }
         func move(_ urls: [URL], _ undo: UndoManager?) async throws {
+            let items = try urls.map { try ChosenFile($0).snapshot }
             await withCheckedContinuation { waiting = $0 }
-            throw FileOps.NoTrash(urls: urls)
+            throw FileOps.NoTrash(items: items)
         }
         func fail() {
             let held = waiting
@@ -590,7 +591,7 @@ import Testing
         let work = try #require(commands.trash(context.selectedURLs) { _, _ in
             context.selectedURLs = [remaining]
             if userChangedSelection { context.selectionRevision += 1 }
-            throw FileOps.NoTrash(urls: [remaining])
+            throw FileOps.NoTrash(items: [try ChosenFile(remaining).snapshot])
         })
         await work.value
         #expect(offers.count == (userChangedSelection ? 0 : 1))
@@ -612,7 +613,7 @@ import Testing
         try #require(tab.browser.selectedURLs == [file])
         let ownsDecision = tab.browser.currentSelectionDecision().isCurrent
         var checks = 0, finished = false
-        await Deletion.confirm([file], in: controller.window, files: fixture.services.files, canAsk: {
+        await Deletion.confirm(.selection([file]), in: controller.window, files: fixture.services.files, canAsk: {
             checks += 1
             return ownsDecision()
         }, present: fixture.windows.boundary.alert) { finished = true }.value
@@ -630,7 +631,7 @@ import Testing
         #expect(checks == 2 && !ownsDecision() && !finished)
         #expect(fixture.tree.snapshot() == before)
 
-        await Deletion.confirm([file], in: controller.window, files: fixture.services.files,
+        await Deletion.confirm(.selection([file]), in: controller.window, files: fixture.services.files,
                                canAsk: tab.browser.currentSelectionDecision().isCurrent, present: fixture.windows.boundary.alert) {
             finished = true
         }.value
@@ -760,6 +761,53 @@ import Testing
         #expect(fixture.tree.snapshot() == Self.files)
     }
 
+    /// Keep a bad request out of AppKit, which warns that the responder could outlive its view.
+    private final class FocusWindow: NSWindow {
+        private(set) var detachedRequests = 0
+
+        override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+            if let view = responder as? NSView, view.window !== self {
+                detachedRequests += 1
+                return false
+            }
+            return super.makeFirstResponder(responder)
+        }
+    }
+
+    @Test func onlyAnAttachedBrowserAndItsCurrentViewCanTakeFocus() throws {
+        let environment = try IndependentEnvironment()
+        let browser = BrowserViewController(services: environment.services)
+        let frame = NSRect(x: 0, y: 0, width: 900, height: 600)
+        let owner = FocusWindow(contentRect: frame, styleMask: .titled, backing: .buffered, defer: false)
+        let other = FocusWindow(contentRect: frame, styleMask: .titled, backing: .buffered, defer: false)
+        owner.isReleasedWhenClosed = false
+        other.isReleasedWhenClosed = false
+        defer {
+            browser.stopBackgroundWork()
+            owner.contentViewController = nil
+            owner.close()
+            other.close()
+            withExtendedLifetime(environment) {}
+        }
+        #expect(!browser.focus(in: owner) && !browser.isViewLoaded)
+        owner.contentViewController = browser
+        #expect(browser.focus(in: owner) && owner.firstResponder === browser.focusView)
+        #expect(!browser.focus(in: other))
+        try #require(owner.makeFirstResponder(nil))
+        browser.isOnShow = { false }
+        #expect(!browser.focus(in: owner) && owner.firstResponder !== browser.focusView)
+        browser.isOnShow = { true }
+        browser.outlineScrollView.documentView = nil
+        try #require(browser.view.window === owner && browser.focusView.window == nil)
+        #expect(!browser.focus(in: owner))
+        browser.outlineScrollView.documentView = browser.outlineView
+        #expect(browser.focus(in: owner))
+        try #require(owner.makeFirstResponder(nil))
+        owner.contentViewController = nil
+        #expect(!browser.focus(in: owner))
+        #expect(owner.detachedRequests == 0 && other.detachedRequests == 0)
+    }
+
     @Test func nothingPresentsForATabThatIsNotOnShow() async throws {
         let tree = try TestTree(Self.files)
         let windows = RecordingWindows()
@@ -799,6 +847,7 @@ import Testing
         let deferred = try #require(tab.browser.fetches.action)
         await hiddenGate.waitUntilStarted()
         #expect(controller.showTab(other))
+        #expect(other.browser.viewIfLoaded?.window == nil && controller.window?.firstResponder !== other.browser.focusView)
         hiddenGate.finish(.success(()))
         await deferred.value
         #expect(windows.systemPreviews == 1 && windows.alerts.isEmpty)

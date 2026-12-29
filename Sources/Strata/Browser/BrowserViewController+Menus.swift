@@ -226,15 +226,39 @@ extension BrowserViewController {
     }
 
     func acceptFileDrop(_ urls: [URL], into target: URL, info: NSDraggingInfo) -> Bool {
+        if let tabFileDrag {
+            guard isLoaded, !isLoadingFolder, loadError == nil,
+                  let receiver = tabFileDrag.receiver(for: info.draggingSequenceNumber, from: self) else { return false }
+            return receiver.receiveFileDrop(urls, into: target, info: info)
+        }
+        return receiveFileDrop(urls, into: target, info: info)
+    }
+
+    /// A drop on a tab, its parent row or its visible file list belongs to the underlying pane.
+    func receiveFileDrop(_ urls: [URL], into target: URL, info: NSDraggingInfo) -> Bool {
+        guard !isDropPreview else { return false }
         if urls.isEmpty {
-            return FileDrop.dropPromised(info, into: target, copies: services.copies) { [weak self] files in
-                self?.transfer(files, into: target, move: false)
-            }
+            return FileDrop.dropPromised(info, into: target, copies: services.copies, then: promisedTransfer(into: target))
         }
         fileDrops.accept(urls, into: target, info: info, copies: services.copies) { [weak self] drop in
-            self?.transfer(drop.sources, into: drop.target, move: drop.mode == .move)
+            self?.perform(drop)
         }
         return true
+    }
+
+    private func perform(_ drop: FileDrop.Transfer) {
+        switch drop.action {
+        case .alias: localCommands.makeAliases(of: drop.sources, in: drop.target, expected: drop.expected)
+        case .copy, .move: transfer(drop.sources, into: drop.target, move: drop.action == .move, expected: drop.expected)
+        }
+    }
+
+    func promisedTransfer(into target: URL) -> @MainActor ([URL]) -> Void {
+        let revision = navigationRevision
+        return { [weak self] files in
+            guard let self, navigationRevision == revision else { return }
+            transfer(files, into: target, move: false)
+        }
     }
 
     /// The folder row a file drag rests on (not between rows, not one of the dragged items or inside one), to spring
@@ -249,6 +273,8 @@ extension BrowserViewController {
     /// Opens a folder a drag rested on. Ignored while another folder loads: the rows on screen are the previous one's.
     func springLoad(_ folder: URL, drag: Int) {
         guard !isLoadingFolder else { return }
+        if let tabFileDrag { return tabFileDrag.open(folder, drag: drag, from: self) }
+        guard !isDropPreview else { return }
         delegate?.browser(self, springLoadTo: folder, drag: drag)
     }
 

@@ -22,8 +22,23 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
     /// The window mints the token that names the tab being dragged.
     var dragToken: ((ObjectIdentifier) -> String?)?
     var onDrop: ((_ token: String, _ position: Int) -> Bool)?
+    var fileDrop: ((ObjectIdentifier, NSDraggingInfo) -> PaneTabFileDrop?)?
+    var onFileHover: ((ObjectIdentifier, Int) -> Void)?
+    var onFileDragEnd: ((Int) -> Void)?
+    var fileDrag = SpringLoader.Hover()
     private(set) var items: [PaneTabItem] = []
 
+    private struct FileHover {
+        let tab: ObjectIdentifier
+        let folder: FilePathKey
+        let revision: Int
+
+        func matches(_ id: ObjectIdentifier, _ drop: PaneTabFileDrop) -> Bool {
+            tab == id && revision == drop.revision && folder == drop.folder.fileViewKey
+        }
+    }
+
+    private var fileHover: FileHover?
     private var shown: ObjectIdentifier?
     private var focused = false
     private var hovered: ObjectIdentifier?
@@ -62,7 +77,7 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
         for view in [scrollView, newButton, border] { addSubview(view) }
         setAccessibilityElement(true)
         setAccessibilityRole(.tabGroup)
-        registerForDraggedTypes([.paneTab])
+        registerForDraggedTypes([.paneTab] + FileDrop.types)
         updateColorTheme()
     }
 
@@ -74,6 +89,7 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
     func show(_ items: [PaneTabItem], shown: ObjectIdentifier, focused: Bool) {
         let revealSelection = self.shown != shown
         guard revealSelection || self.focused != focused || self.items != items else { return }
+        if self.items.map(\.id) != items.map(\.id) { clearFileHover() }
         self.items = items
         self.shown = shown
         self.focused = focused
@@ -196,17 +212,76 @@ final class PaneTabStrip: NSView, ColorThemeUpdating, NSDraggingSource {
         context == .withinApplication ? .move : []
     }
 
-    private func operation(for sender: NSDraggingInfo) -> NSDragOperation {
-        sender.draggingPasteboard.types?.contains(.paneTab) == true ? .move : []
+    // AppKit sends updates even for a still pointer during drag tracking. No timer can fire after an exit.
+    override func wantsPeriodicDraggingUpdates() -> Bool { true }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        clearFileHover()
+        fileDrag.begin(sender)
+        return draggingUpdated(sender)
     }
 
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { operation(for: sender) }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard fileDrag.owns(sender) else { return [] }
+        if sender.draggingPasteboard.types?.contains(.paneTab) == true {
+            clearFileHover()
+            return .move
+        }
+        guard let (id, drop) = fileTarget(sender), fileDrag.owns(sender) else {
+            if fileDrag.owns(sender) { clearFileHover() }
+            return []
+        }
+        if fileHover?.matches(id, drop) != true {
+            clearFileHover()
+            fileDrag.begin(sender)
+            if id != shown { fileDrag.schedule() }
+            fileHover = FileHover(tab: id, folder: drop.folder.fileViewKey, revision: drop.revision)
+        }
+        tabs[id]?.highlightDrop(!drop.operation.isEmpty)
+        if fileDrag.takeOpening() {
+            if id != shown { onFileHover?(id, sender.draggingSequenceNumber) }
+        }
+        return drop.operation
+    }
 
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { operation(for: sender) }
+    private func fileTarget(_ sender: NSDraggingInfo) -> (ObjectIdentifier, PaneTabFileDrop)? {
+        let point = convert(sender.draggingLocation, from: nil)
+        guard !isHiddenOrHasHiddenAncestor, bounds.contains(point) else { return nil }
+        switch target(at: point) {
+        case .tab(let id), .close(let id):
+            guard let drop = fileDrop?(id, sender) else { return nil }
+            return (id, drop)
+        case .new, nil: return nil
+        }
+    }
+
+    private func clearFileHover() {
+        if let fileHover { tabs[fileHover.tab]?.highlightDrop(false) }
+        fileHover = nil
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        if let sender, !fileDrag.owns(sender) { return }
+        fileDrag.end()
+        clearFileHover()
+    }
+
+    // Exiting the strip for the file list is still part of the same drag.
+    override func draggingEnded(_ sender: NSDraggingInfo) {
+        DragFacts.end(sender)
+        draggingExited(sender)
+        onFileDragEnd?(sender.draggingSequenceNumber)
+    }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let token = sender.draggingPasteboard.string(forType: .paneTab) else { return false }
-        return onDrop?(token, position(at: convert(sender.draggingLocation, from: nil))) ?? false
+        defer { draggingExited(sender) }
+        if sender.draggingPasteboard.types?.contains(.paneTab) == true {
+            guard let token = sender.draggingPasteboard.string(forType: .paneTab) else { return false }
+            return onDrop?(token, position(at: convert(sender.draggingLocation, from: nil))) ?? false
+        }
+        guard fileDrag.owns(sender), let (id, drop) = fileTarget(sender),
+              fileDrag.owns(sender), fileHover?.matches(id, drop) == true else { return false }
+        return drop.accept(sender)
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -333,6 +408,10 @@ private final class PaneTabView: NSView, ColorThemeUpdating {
         updateColorTheme()
     }
 
+    func highlightDrop(_ highlighted: Bool) {
+        layer?.borderWidth = highlighted ? 2 : 0
+    }
+
     func reveal(_ revealed: Bool) {
         closeButton.alphaValue = revealed ? 1 : 0
     }
@@ -361,6 +440,7 @@ private final class PaneTabView: NSView, ColorThemeUpdating {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = nil
             if isShown { layer?.backgroundColor = ThemeStyle.iconSelection.cgColor }
+            layer?.borderColor = ThemeStyle.accent.cgColor
             indicator.layer?.backgroundColor = ThemeStyle.accent.cgColor
         }
         label.textColor = isShown ? .labelColor : .secondaryLabelColor

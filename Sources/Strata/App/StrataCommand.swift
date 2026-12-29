@@ -1,4 +1,5 @@
 import AppKit
+import StrataActions
 
 /// Native command definitions shared by menus, the toolbar and the palette. Identity follows the action and tag
 /// already used by Settings ▸ Shortcuts, so changing a title or language never changes the command or its shortcut.
@@ -50,8 +51,8 @@ struct StrataCommand {
         return (symbol ?? fallback).flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
     }
 
-    var shortcut: String? {
-        let display = ShortcutStore.shared.display(for: id, fallback: .init(key: key, modifiers: modifiers.rawValue))
+    func shortcut(in shortcuts: ShortcutStore) -> String? {
+        let display = shortcuts.display(for: id, fallback: .init(key: key, modifiers: modifiers.rawValue))
         return display.isEmpty ? nil : display
     }
 
@@ -116,6 +117,8 @@ struct StrataCommand {
     static let toggleFoldersFirst = Self(String(localized: "Keep Folders on Top"), #selector(BrowserViewController.toggleFoldersFirst(_:)), .browser, symbol: "folder")
     static let toggleDualPane = Self(String(localized: "Dual Pane"), #selector(BrowserWindowController.toggleDualPane(_:)), .window, "\\", symbol: "rectangle.split.2x1")
     static let focusOtherPane = Self(String(localized: "Focus Other Pane"), #selector(BrowserWindowController.focusOtherPane(_:)), .window, "\\", [.command, .option], symbol: "arrow.left.arrow.right")
+    static let swapPanes = Self(String(localized: "Swap Panes", comment: "Menu: the left and the right pane trade places"),
+        #selector(BrowserWindowController.swapPanes(_:)), .window, "\\", [.command, .control], symbol: "arrow.left.arrow.right.square")
     static let showGitChanges = Self(String(localized: "Show Git Changes…"), #selector(BrowserWindowController.showGitChanges(_:)), .window, symbol: "plus.forwardslash.minus")
     static let compareSelectedFiles = Self(String(localized: "Compare Selected Files…"), #selector(BrowserWindowController.compareSelectedFiles(_:)), .window, symbol: "doc.on.doc")
     static let compareImages = Self(String(localized: "Compare Images"), #selector(BrowserWindowController.compareImages(_:)), .window, symbol: "rectangle.split.2x1")
@@ -167,6 +170,11 @@ struct StrataCommand {
         return command
     }
 
+    static func customAction(_ action: CustomAction) -> Self {
+        Self(action.name, #selector(BrowserWindowController.performCustomAction(_:)), .window,
+             id: action.commandID, symbol: action.icon)
+    }
+
     static func container(_ action: ContainerAction) -> Self {
         var command = Self(ContainerControl.title(action), #selector(BrowserViewController.containerAction(_:)), .browser,
                            id: "containerAction:" + action.rawValue, symbol: ContainerControl.symbol(action))
@@ -176,5 +184,16 @@ struct StrataCommand {
 
     private static func function(_ key: Int) -> String {
         UnicodeScalar(key).map { String(Character($0)) } ?? ""
+    }
+}
+
+extension CustomAction {
+    private static let commandPrefix = "customAction."
+    var commandID: String { Self.commandPrefix + id.uuidString }
+
+    static func commandID(_ raw: String) -> UUID? {
+        guard raw.hasPrefix(commandPrefix), let id = UUID(actionIdentifier: raw.dropFirst(commandPrefix.count)),
+              raw == commandPrefix + id.uuidString else { return nil }
+        return id
     }
 }

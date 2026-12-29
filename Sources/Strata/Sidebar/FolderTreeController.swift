@@ -69,20 +69,19 @@ final class FolderTreeController: NSViewController {
         didSet { if cloudFolders != oldValue { volumesChanged() } }
     }
 
-    init(places: PlaceChecks, home: URL, workspace: NotificationCenter, transfers: TransferQueue, preferences: Prefs, remote: RemoteServices,
-         copies: CopyProviders, containerStore: ContainerStore,
-         clipboard: Clipboard, watchBudget: FolderWatchers.Budget) {
+    init(services: BrowserServices, watchBudget: FolderWatchers.Budget) {
         watchers = FolderWatchers(budget: watchBudget)
-        self.places = places
-        self.home = home
-        self.workspace = workspace
-        self.remote = remote
-        self.copies = copies
-        self.containerStore = containerStore
-        self.clipboard = clipboard
-        fileDrops = SidebarFileDrops(transfers: transfers, places: places, shares: remote.shares)
-        self.preferences = preferences
-        showedHidden = preferences.showHidden
+        places = services.places
+        home = services.homeFolder
+        workspace = services.workspaceNotifications
+        remote = services.remote
+        copies = services.copies
+        containerStore = services.containerStore
+        clipboard = services.clipboard
+        fileDrops = SidebarFileDrops(services: services)
+        outline = SidebarOutlineView(draggedCopies: services.copies)
+        preferences = services.preferences
+        showedHidden = services.preferences.showHidden
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -99,13 +98,10 @@ final class FolderTreeController: NSViewController {
     var addConnectionItems: ((SavedConnection, NSMenu) -> Void)?
     var isEjecting: ((URL) -> Bool)?
     var cloudProgress: ((URL) -> SidebarCellView.CloudProgress?)?
-    private var trashVerdict: (drag: Int, operation: NSDragOperation)?
 
-    private let outline = SidebarOutlineView()
+    private let outline: SidebarOutlineView
     private var roots: [FolderNode] = []
-    /// The home Trash's symbol as last read (`Trash.homeSymbol`), and which read that was.
     private var trashSymbol = "trash"
-    private var trashReads = 0
     private var generation = 0
     private var suppressSelection = false
     /// The folder shown in the window: revealed once the tree is on screen.
@@ -161,7 +157,8 @@ final class FolderTreeController: NSViewController {
         outline.delegate = self
         outline.registerForDraggedTypes(FileDrop.types)
         outline.onDragEnd = { [weak self] in self?.springLoader.cancel() }
-        outline.setDraggingSourceOperationMask([.copy, .move, .link], forLocal: false)
+        outline.setDraggingSourceOperationMask(FileDrop.sourceOperations(local: true), forLocal: true)
+        outline.setDraggingSourceOperationMask(FileDrop.sourceOperations(local: false), forLocal: false)
         outline.setAccessibilityLabel(String(localized: "Folder tree"))
         let menu = NSMenu()
         menu.delegate = self
@@ -178,10 +175,22 @@ final class FolderTreeController: NSViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(volumesChanged), name: .placesChecked, object: places)
         remote.notifications.addObserver(self, selector: #selector(volumesChanged), name: .remoteServersChanged, object: remote.servers)
         remote.notifications.addObserver(self, selector: #selector(volumesChanged), name: .networkSharesChanged, object: remote.shares)
-        for name in [Notification.Name.trashChanged, .operationLogChanged, NSApplication.didBecomeActiveNotification] {
-            NotificationCenter.default.addObserver(self, selector: #selector(trashMayHaveChanged), name: name, object: nil)
-        }
-        trashMayHaveChanged()
+    }
+
+    isolated deinit { stopObservingChanges() }
+
+    private func stopObservingChanges() {
+        workspace.removeObserver(self)
+        preferences.notifications.removeObserver(self)
+        remote.notifications.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    func stopBackgroundWork() {
+        stopObservingChanges()
+        isActive = false
+        springLoader.cancel()
+        fileDrops.cancel()
     }
 
     // MARK: - Contents
@@ -293,18 +302,11 @@ final class FolderTreeController: NSViewController {
         if isActive { rebuild() } else { roots = []; outline.reloadData() }
     }
 
-    /// Full or empty, like the Dock's.
-    @objc private func trashMayHaveChanged() {
-        trashReads += 1
-        let read = trashReads
-        Task { [weak self] in
-            let symbol = await Trash.homeSymbol()
-            guard let self, read == trashReads else { return }
-            trashSymbol = symbol
-            guard let trash = roots.first(where: { $0.kind == .trash }), trash.symbol != symbol else { return }
-            trash.symbol = symbol
-            outline.reloadItem(trash)
-        }
+    func showTrashSymbol(_ symbol: String) {
+        trashSymbol = symbol
+        guard isActive, let trash = roots.first(where: { $0.kind == .trash }), trash.symbol != symbol else { return }
+        trash.symbol = symbol
+        outline.reloadItem(trash)
     }
 
     /// Reads `node`'s subfolders (once) off the main thread, then shows them and runs what was waiting for them.
@@ -695,10 +697,7 @@ extension FolderTreeController: NSOutlineViewDataSource, NSOutlineViewDelegate {
         }
         if node.kind == .trash {
             springLoader.hover(nil, drag: info.draggingSequenceNumber)
-            if let verdict = trashVerdict, verdict.drag == info.draggingSequenceNumber { return verdict.operation }
-            let operation: NSDragOperation = !urls.isEmpty && canTrash?(urls) == true ? .delete : []
-            trashVerdict = (info.draggingSequenceNumber, operation)
-            return operation
+            return fileDrops.trashOperation(info) { !urls.isEmpty && canTrash?(urls) == true }
         }
         let springs = !FileDrop.isInside(urls, node.url, during: info)
             && SpringLoader.canOpen(node.url, browsing: nil, during: info)
@@ -712,7 +711,7 @@ extension FolderTreeController: NSOutlineViewDataSource, NSOutlineViewDelegate {
         guard let node = item as? FolderNode, let folder = node.folder else { return false }
         let urls = FileDrop.urls(info, copies: copies)
         if node.kind == .trash {
-            guard !urls.isEmpty, canTrash?(urls) == true else { return false }
+            guard fileDrops.allowsTrash(info), !urls.isEmpty, canTrash?(urls) == true else { return false }
             onTrash?(urls)
             return true
         }

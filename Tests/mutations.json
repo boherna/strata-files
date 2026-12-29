@@ -597,16 +597,44 @@
     "tests": "RemoteChangeTests/refusalCountsOnlyAcknowledgedFiles"
   },
   {
+    "file": "Strata/Views/FileContextMenu.swift",
+    "find": "guard let menu = menu(for: event), self.window === window else { return }",
+    "replace": "guard let menu = menu(for: event), self.window === window else { nextResponder?.rightMouseDown(with: event); return }",
+    "rule": "Control-click lets a failed hit travel to the parent menu",
+    "tests": "ControlClickTests/aControlClickOnAnItemAsksForItsMenu"
+  },
+  {
+    "file": "Strata/Views/FileCollectionView.swift",
+    "find": "selectedEntries == selection else { return nil }",
+    "replace": "true else { return nil }",
+    "rule": "Control-click opens a menu on a different selection after a callback",
+    "tests": "ControlClickTests/aControlClickOnAnItemAsksForItsMenu"
+  },
+  {
+    "file": "Strata/Previewing/PreviewGridController.swift",
+    "find": "let item = cell.item,\n                  items.matches(item, at: index) else { return nil }",
+    "replace": "cell.view.superview != nil else { return nil }",
+    "rule": "Control-click hands a reused preview cell the menu for another file",
+    "tests": "ControlClickTests/aControlClickInASpacePreviewAsksForTheItemsMenu"
+  },
+  {
+    "file": "Strata/Previewing/PreviewGridController.swift",
+    "find": "guard presentation == current, collection.selectionIndexPaths == selection else { return nil }",
+    "replace": "guard collection.selectionIndexPaths == selection else { return nil }",
+    "rule": "Control-click reuses a replaced preview at the same position",
+    "tests": "ControlClickTests/aControlClickInASpacePreviewAsksForTheItemsMenu"
+  },
+  {
     "file": "Strata/Views/GridViewController.swift",
-    "find": "item.entry?.fileViewKey == entries[index].fileViewKey else { return .unavailable }",
-    "replace": "item.entry?.fileViewKey == entries[index].fileViewKey else { return .background }",
+    "find": "item.entry == entries[index] else { return .unavailable }",
+    "replace": "item.entry == entries[index] else { return .background }",
     "rule": "Custom action offers a folder on a stale icon",
     "tests": "CustomActionMenuTests/aReusedIconOrThumbnailCannotSupplyAnItemOrTurnIntoAFolderClick"
   },
   {
     "file": "Strata/Views/GalleryViewController.swift",
-    "find": "cell.entry?.fileViewKey == entries[index].fileViewKey else { return nil }",
-    "replace": "cell.entry == nil || cell.entry?.fileViewKey == entries[index].fileViewKey else { return nil }",
+    "find": "cell.entry == entries[index] else { return nil }",
+    "replace": "cell.entry == nil || cell.entry == entries[index] else { return nil }",
     "rule": "Custom action offers a selection from a stale gallery thumbnail",
     "tests": "CustomActionMenuTests/aReusedIconOrThumbnailCannotSupplyAnItemOrTurnIntoAFolderClick"
   },
@@ -630,6 +658,111 @@
     "replace": "",
     "rule": "Custom action silently shortens an argument containing a null byte",
     "tests": "CustomActionRunnerTests/malformedLaunchValuesAreRejectedBeforeDispatchOrCStringConversion"
+  },
+  {
+    "file": "Strata/App/ShortcutStore.swift",
+    "find": "let requiresConfirmation = preferences.confirmCustomActions",
+    "replace": "let requiresConfirmation = true",
+    "rule": "Custom action command promises a review when choosing it will run directly",
+    "tests": "CustomActionCommandTests/theFileMenuCannotSilentlySkipAnOfferedConfirmation"
+  },
+  {
+    "file": "Strata/Settings/ShortcutSettings.swift",
+    "find": "store.revision == revision, store.systemConflict(for: combo) == nil,",
+    "replace": "store.systemConflict(for: combo) == nil,",
+    "rule": "Custom action command gives a changed action an earlier shortcut decision",
+    "tests": "ShortcutSettingsTests/lateConsentCannotDisplaceANewerAssignmentOrAReplacedCommand"
+  },
+  {
+    "file": "Strata/Settings/ShortcutSettings.swift",
+    "find": "store.revision == revision, store.systemConflict(for: combo) == nil,",
+    "replace": "store.revision == revision,",
+    "rule": "Custom action command takes keys reserved while a shortcut decision was open",
+    "tests": "ShortcutSettingsTests/aSystemCommandAddedDuringAnAlertKeepsItsKeys"
+  },
+  {
+    "file": "Strata/App/ShortcutStore.swift",
+    "find": "guard !result.values.contains(keys), systemConflict(for: keys, includingAlternates: false) == nil else { continue }",
+    "replace": "guard systemConflict(for: keys, includingAlternates: false) == nil else { continue }",
+    "rule": "Custom action command shares its keys with Delete Immediately after reassignment",
+    "tests": "ShortcutSettingsTests/reassigningMoveToTrashKeepsOtherShortcutsOffDeleteImmediately"
+  },
+  {
+    "file": "Strata/App/ShortcutStore.swift",
+    "find": "guard !result.values.contains(keys), systemConflict(for: keys, includingAlternates: false) == nil else { continue }",
+    "replace": "guard !result.values.contains(keys) else { continue }",
+    "rule": "Custom action command gives Delete Immediately a system shortcut after reassignment",
+    "tests": "ShortcutSettingsTests/reassigningMoveToTrashKeepsOtherShortcutsOffDeleteImmediately"
+  },
+  {
+    "file": "Strata/Browser/CustomActionsMenu.swift",
+    "find": "guard (1...CustomAction.maximumItems).contains(count) else { return nil }",
+    "replace": "guard (1..<CustomAction.maximumItems).contains(count) else { return nil }",
+    "rule": "Custom action command refuses the last allowed selection size",
+    "tests": "CustomActionMenuTests/tooManySelectedPathsExplainTheLimitWithoutOfferingAnySubset"
+  },
+  {
+    "file": "Strata/Toolbar/BrowserToolbar.swift",
+    "find": "        Self.pruneActions(in: preferences, using: services.customActions.catalog)\n",
+    "replace": "",
+    "rule": "Custom action command restores a removed button when a window opens after the catalog loads",
+    "tests": "CustomActionCommandTests/aNewWindowDropsOnlyUnknownActionButtonsAfterTheCatalogLoads"
+  },
+  {
+    "file": "Strata/Toolbar/BrowserToolbar.swift",
+    "find": "toolbar.removeItem(identifier: item.itemIdentifier)",
+    "replace": "continue",
+    "rule": "Custom action command leaves a removed button on open toolbars",
+    "tests": "CustomActionCommandTests/restorationWaitsForAnAuthenticatedCatalogAndUpdatesAllWindows"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController+Menus.swift",
+    "find": "private(set) weak var browser: BrowserViewController?",
+    "replace": "private(set) var browser: BrowserViewController?",
+    "rule": "Custom action command keeps its closed pane alive during verification",
+    "tests": "CustomActionCommandTests/keepingACommandAndAnUnfinishedCheckCannotKeepItsWindowOrPaneAlive"
+  },
+  {
+    "file": "Strata/Browser/CustomActionSession.swift",
+    "find": "        task = Task { [weak self] in\n",
+    "replace": "        task = Task { [weak self, browser = work.browser] in\n            defer { withExtendedLifetime(browser) {} }\n",
+    "rule": "Custom action command holds the browser across a suspended tool check",
+    "tests": "CustomActionCommandTests/keepingACommandAndAnUnfinishedCheckCannotKeepItsWindowOrPaneAlive"
+  },
+  {
+    "file": "Strata/Window/BrowserWindowController+CustomActions.swift",
+    "find": "window?.toolbar?.items.contains(where: { $0 === item }) == true",
+    "replace": "true",
+    "rule": "Custom action command accepts a removed toolbar button or a palette preview",
+    "tests": "CustomActionCommandTests/staleCommandsForeignButtonsAndEditingCannotStartAReview"
+  },
+  {
+    "file": "Strata/App/ShortcutStore.swift",
+    "find": "guard let actionMenu, item.menu === actionMenu, let id = item.identifier?.rawValue,\n              items[id] === item else { return nil }",
+    "replace": "guard let id = item.identifier?.rawValue, items[id] != nil else { return nil }",
+    "rule": "Custom action command accepts the old File menu item after an edit",
+    "tests": "CustomActionCommandTests/staleCommandsForeignButtonsAndEditingCannotStartAReview|CustomActionCommandTests/theFileMenuCannotSilentlySkipAnOfferedConfirmation"
+  },
+  {
+    "file": "Strata/Browser/CustomActionsMenu.swift",
+    "find": "!request.claimed, request.canStart(),",
+    "replace": "!request.claimed,",
+    "rule": "Custom action command runs a toolbar menu choice in the other pane",
+    "tests": "CustomActionCommandTests/toolbarMenuMatchesContextAndCannotFollowAnotherPaneOrTab"
+  },
+  {
+    "file": "Strata/Browser/CustomActionSession.swift",
+    "find": "guard response == .alertFirstButtonReturn, work.browser != nil else { return cancel() }",
+    "replace": "guard work.browser != nil else { return cancel() }",
+    "rule": "Custom action command treats Cancel as Run",
+    "tests": "CustomActionCommandTests/menuAndButtonReviewOnlyTheFocusedSelectionAndRequireRun"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController.swift",
+    "find": "        actionSession.cancel()",
+    "replace": "",
+    "rule": "Custom action command continues a lookup after selection changes",
+    "tests": "CustomActionCommandTests/changingSelectionDuringShortcutVerificationDropsTheRequest"
   },
   {
     "file": "Strata/Browser/CustomActionsMenu.swift",
@@ -689,8 +822,8 @@
   },
   {
     "file": "Strata/Actions/ActionSelection.swift",
-    "find": "paths = entries.map(\\.url.path)",
-    "replace": "paths = entries.map { $0.url.path.precomposedStringWithCanonicalMapping }",
+    "find": "path = entry.url.path",
+    "replace": "path = entry.url.path.precomposedStringWithCanonicalMapping",
     "rule": "Custom action changes the spelling of a selected path before approval",
     "tests": "CustomActionSessionTests/theRealRunnerReceivesExactlyTheItemsInTheNativeReview"
   },
@@ -724,8 +857,8 @@
   },
   {
     "file": "Strata/Actions/ActionSelection.swift",
-    "find": "kinds.allSatisfy { $0.matches(action) }",
-    "replace": "kinds.contains { $0.matches(action) }",
+    "find": "inputs.allSatisfy { $0.kind.matches(action) }",
+    "replace": "inputs.contains { $0.kind.matches(action) }",
     "rule": "Custom action accepts a partial selection",
     "tests": "CustomActionRuleTests/allInputsMustMatchUsingOnlyTheLastRealSuffix"
   },
@@ -749,6 +882,55 @@
     "replace": "selection.matches(browser)",
     "rule": "Custom action dispatches a selection that changed and returned",
     "tests": "CustomActionSessionTests/menuAndApprovalExpireWhenTheSelectionOrVisitChangesAndReturns"
+  },
+  {
+    "file": "Strata/Model/Prefs.swift",
+    "find": "CFGetTypeID(value) == CFBooleanGetTypeID() else { return true }",
+    "replace": "true else { return true }",
+    "rule": "Custom action confirmation accepts a number as permission to run",
+    "tests": "CustomActionSettingsTests/onlyAnExplicitBooleanCanTurnOffConfirmation"
+  },
+  {
+    "file": "Strata/Actions/ActionSelection.swift",
+    "find": "case .listed(let number, let created): receipt.item.matchesListing(number: number, created: created)",
+    "replace": "case .listed: true",
+    "rule": "Custom action identity accepts a different file at the listed path before the first check",
+    "tests": "CustomActionSessionTests/aFileReplacedBeforeTheFirstCheckCannotRunWithoutReview"
+  },
+  {
+    "file": "Strata/Actions/ActionSelection.swift",
+    "find": "case .verified(let expected): receipt == expected",
+    "replace": "case .verified: true",
+    "rule": "Custom action identity forgets a resolved search result before launch",
+    "tests": "CustomActionMenuTests/aResolvedSearchResultCannotPassItsReplacementToAnAction"
+  },
+  {
+    "file": "Strata/Browser/CustomActionSession.swift",
+    "find": "let invocation = try final.approved(by: review)",
+    "replace": "if !canSkipConfirmation { return .ask(final) }\n            let invocation = try final.approved(by: review)",
+    "rule": "Custom action confirmation offers Run for a replaced parent when review returns",
+    "tests": "CustomActionSessionTests/skippingConfirmationStillRejectsAReplacementBeforeLaunch"
+  },
+  {
+    "file": "Strata/Browser/CustomActionSession.swift",
+    "find": "guard !request.origin.requiresConfirmation, let browser",
+    "replace": "guard let browser",
+    "rule": "Custom action confirmation disappears from a command already offered with an ellipsis",
+    "tests": "CustomActionSessionTests/skippingConfirmationRunsOnlyTheChosenItemsOnce"
+  },
+  {
+    "file": "Strata/Browser/CustomActionSession.swift",
+    "find": "let invocation = try final.approved(by: review)",
+    "replace": "let invocation = try final.approved(by: final)",
+    "rule": "Custom action confirmation setting lets a replacement inherit the original file’s approval",
+    "tests": "CustomActionSessionTests/skippingConfirmationStillRejectsAReplacementBeforeLaunch"
+  },
+  {
+    "file": "Strata/Browser/CustomActionSession.swift",
+    "find": "return canSkipConfirmation ? .launch(invocation) : .ask(final)",
+    "replace": "return .launch(invocation)",
+    "rule": "Custom action confirmation is ignored when enabled during the final check",
+    "tests": "CustomActionSessionTests/enablingConfirmationDuringTheFinalCheckRequiresReview"
   },
   {
     "file": "Strata/Browser/CustomActionSession.swift",
@@ -1540,6 +1722,153 @@
     "tests": "TransferJobTests/twoItemsWithTheSameName"
   },
   {
+    "file": "Strata/Window/TabFileDrag.swift",
+    "find": "!isOnShow(original) { showTab(original) }",
+    "replace": "isOnShow(original) { showTab(original) }",
+    "rule": "Pane tab file drops: releasing in a subfolder leaves the preview tab selected",
+    "tests": "PaneTabDropTests/hoveringShowsTheTab"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController+Menus.swift",
+    "find": "return receiver.receiveFileDrop(urls, into: target, info: info)",
+    "replace": "return receiver.receiveFileDrop(urls, into: receiver.directory ?? target, info: info)",
+    "rule": "Pane tab file drops: the tab root receives the files instead of the previewed subfolder",
+    "tests": "PaneTabDropTests/aDropInsideThePreview"
+  },
+  {
+    "file": "Strata/Window/TabFileDrag.swift",
+    "find": "return PaneTabFileDrop(sender, into: entered, receiver: receiver)",
+    "replace": "return PaneTabFileDrop(sender, into: receiver.directory ?? entered, receiver: receiver)",
+    "rule": "Pane tab file drops: releasing on the parent row skips the chosen parent",
+    "tests": "PaneTabDropTests/aDropOnTheParentRow"
+  },
+  {
+    "file": "Strata/Window/TabFileDrag.swift",
+    "find": "            drag?.up()",
+    "replace": "            _ = drag",
+    "rule": "Pane tab file drops: the temporary parent row never goes back",
+    "tests": "PaneTabDropTests/theParentRowOnly"
+  },
+  {
+    "file": "Strata/Window/BrowserWindowController+TabDrag.swift",
+    "find": "let folder = tab.displayedFolder",
+    "replace": "let folder = browser.targetDirectory",
+    "rule": "Pane tab file drops: a selected folder open in Columns is skipped",
+    "tests": "PaneTabDropTests/aDropOnTheOtherStripUses"
+  },
+  {
+    "file": "Strata/Browser/LocalFileCommands.swift",
+    "find": "context.undoManager ?? window?.undoManager",
+    "replace": "context.undoManager",
+    "rule": "Pane tab file drops: a background tab loses native Undo",
+    "tests": "PaneTabDropTests/aDirectDropUses"
+  },
+  {
+    "file": "Strata/Window/PaneTabStrip.swift",
+    "find": "if id != shown { onFileHover?(id, sender.draggingSequenceNumber) }",
+    "replace": "if id == shown { onFileHover?(id, sender.draggingSequenceNumber) }",
+    "rule": "Pane tab file drops: a stationary drag never brings the tab forward",
+    "tests": "PaneTabDropTests/hoveringShowsTheTab"
+  },
+  {
+    "file": "Strata/Window/PaneTabStrip.swift",
+    "find": "tab == id && revision == drop.revision && folder == drop.folder.fileViewKey",
+    "replace": "revision == drop.revision && folder == drop.folder.fileViewKey",
+    "rule": "Pane tab file drops: another tab showing the same folder inherits the delay",
+    "tests": "PaneTabDropTests/theDelayRestarts"
+  },
+  {
+    "file": "Strata/Window/PaneTabStrip.swift",
+    "find": "revision == drop.revision && folder == drop.folder.fileViewKey",
+    "replace": "true",
+    "rule": "Pane tab file drops: navigation redirects the drop to a different folder",
+    "tests": "PaneTabDropTests/aTabDropNeverFallsBack"
+  },
+  {
+    "file": "Strata/Window/BrowserWindowController+TabDrag.swift",
+    "find": "browser.receiveFileDrop(urls, into: folder, info: info)",
+    "replace": "browser.receiveFileDrop(Array(urls.prefix(1)), into: folder, info: info)",
+    "rule": "Pane tab file drops: only the first selected file arrives",
+    "tests": "PaneTabDropTests/aDirectDropUses"
+  },
+  {
+    "file": "Strata/Window/BrowserWindowController+TabDrag.swift",
+    "find": "guard !urls.isEmpty || FileDrop.promises(info, copies: copies)",
+    "replace": "guard !urls.isEmpty",
+    "rule": "Pane tab file drops: a promised file cannot be dropped after hovering",
+    "tests": "PaneTabDropTests/aPromisedFileCanLand"
+  },
+  {
+    "file": "Strata/Window/PaneTabStrip.swift",
+    "find": "revision == drop.revision && folder == drop.folder.fileViewKey",
+    "replace": "folder == drop.folder.fileViewKey",
+    "rule": "Pane tab file drops: returning to the same folder revives an outdated drop",
+    "tests": "PaneTabDropTests/leavingAndReturningToTheSameFolder"
+  },
+  {
+    "file": "Strata/Window/PaneTabStrip.swift",
+    "find": "if let sender, !fileDrag.owns(sender) { return }",
+    "replace": "_ = sender",
+    "rule": "Pane tab file drops: an old drag can clear the next tab hover",
+    "tests": "PaneTabDropTests/lateExitAndDrop"
+  },
+  {
+    "file": "Strata/Window/TabFileDrag.swift",
+    "find": "if let sender, !hover.owns(sender) { return }",
+    "replace": "_ = sender",
+    "rule": "Pane tab file drops: an old drag can cancel a parent row drop",
+    "tests": "PaneTabDropTests/staleCallbacksCannotCancel"
+  },
+  {
+    "file": "Strata/Window/TabFileDrag.swift",
+    "find": "guard target?.browser === browser else { return }",
+    "replace": "guard target == nil else { return }",
+    "rule": "Pane tab file drops: closing or leaving the receiving folder keeps a stale preview",
+    "tests": "PaneTabDropTests/losingTheTarget"
+  },
+  {
+    "file": "Strata/Window/TabFileDrag.swift",
+    "find": "browser.tabFileDrag = nil\n        upRow.drag = nil",
+    "replace": "upRow.drag = nil",
+    "rule": "Pane tab file drops: a dismissed browser keeps its route into a later tab",
+    "tests": "PaneTabDropTests/aDismissedPreview"
+  },
+  {
+    "file": "Strata/Window/BrowserWindowController+Tabs.swift",
+    "find": "            let previous = sides, focused = pane, preview = tabFileDrag\n            guard window.makeFirstResponder(nil), pane === focused, tabFileDrag === preview,\n                  sides.elementsEqual(previous, by: {\n                      $0.container === $1.container && $0.shown == $1.shown && $0.tabs.elementsEqual($1.tabs, by: ===)\n                  })",
+    "replace": "            guard window.makeFirstResponder(nil)",
+    "rule": "Pane tab file drops: ending a field edit reinstates an older hover",
+    "tests": "PaneTabDropTests/aPreviewStartedWhileEndingAnEdit"
+  },
+  {
+    "file": "Strata/Window/TabFileDrag.swift",
+    "find": "browser === (folders?.browser ?? target?.browser)",
+    "replace": "browser === folders?.browser || browser === target?.browser",
+    "rule": "Pane tab file drops: a folder behind the preview redirects the destination",
+    "tests": "PaneTabDropTests/aCoveredFolder"
+  },
+  {
+    "file": "Strata/Window/TabFileDrag.swift",
+    "find": "previous?.stop()",
+    "replace": "_ = previous",
+    "rule": "Pane tab file drops: the temporary browser outlives the drag",
+    "tests": "PaneTabDropTests/endingTheDragReleases"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController+Actions.swift",
+    "find": "preferences.notifications.removeObserver(self)",
+    "replace": "_ = preferences.notifications",
+    "rule": "Pane tab file drops: a retired preview restarts folder reads on settings changes",
+    "tests": "PaneTabDropTests/aRetiredPreview"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController+Menus.swift",
+    "find": "guard let self, navigationRevision == revision else { return }",
+    "replace": "guard let self else { return }",
+    "rule": "Pane tab file drops: a late promised file still transfers after closing or revisiting the target",
+    "tests": "PaneTabDropTests/aPromiseDeliveredAfterClosing"
+  },
+  {
     "file": "Strata/Views/FileDrop.swift",
     "find": "        if destination == .insideSelection { return [] }\n",
     "replace": "",
@@ -1561,9 +1890,9 @@
     "tests": "DropTests/aDropMovesOnTheSameDisk|DropTests/commandMovesAcross"
   },
   {
-    "file": "Strata/Views/FileDrop.swift",
+    "file": "Strata/Views/FileDragOffer.swift",
     "find": "(info as? DragKeys)?.dragModifiers ?? NSEvent.modifierFlags",
-    "replace": "NSEvent.modifierFlags",
+    "replace": "NSEvent.ModifierFlags()",
     "rule": "A view's drop decision goes by the keyboard of the Mac instead of the drag it's deciding",
     "tests": "BrowserPresentationsTests/iconsAndGalleryDecide|DropTests/commandMovesAcross"
   },
@@ -1639,8 +1968,8 @@
   },
   {
     "file": "Strata/Views/DragFacts.swift",
-    "find": "guard let from = source.device, let to = destination.device else { return .unavailable }",
-    "replace": "guard let from = source.device, let to = destination.device else { return .differentVolumes }",
+    "find": "guard let from = source.identity?.device, let to = destination.identity?.device else { return .unavailable }",
+    "replace": "guard let from = source.identity?.device, let to = destination.identity?.device else { return .differentVolumes }",
     "rule": "Command drag: a missing device is treated as a different disk",
     "tests": "DropTests/commandNeverMovesABatch"
   },
@@ -1698,7 +2027,7 @@
     "find": "        fileDrops.cancel()\n",
     "replace": "",
     "rule": "Drop ownership: a pane can start a move after closing",
-    "tests": "TransferContextTests/closingAPaneDiscards"
+    "tests": "TransferContextTests/closingAPaneDiscards|PaneTabDropTests/closingTheTargetCancels"
   },
   {
     "file": "Strata/Sidebar/SidebarViewController.swift",
@@ -1708,11 +2037,39 @@
     "tests": "TransferContextTests/closingAWindowDiscards"
   },
   {
-    "file": "Strata/Sidebar/SidebarViewController.swift",
-    "find": "        tree.fileDrops.cancel()\n",
+    "file": "Strata/Sidebar/FolderTreeController.swift",
+    "find": "        fileDrops.cancel()\n",
     "replace": "",
     "rule": "Drop ownership: a closed window keeps the folder tree’s pending moves",
     "tests": "TransferContextTests/closingAWindowDiscards"
+  },
+  {
+    "file": "Strata/Toolbar/PathBar.swift",
+    "find": "preferences.notifications.removeObserver(self)",
+    "replace": "_ = preferences.notifications",
+    "rule": "Window teardown: a closed tab or window keeps rebuilding its path bar",
+    "tests": "PaneTabsTests/closedTabsAndWindowsStopUpdatingTheirPathBars"
+  },
+  {
+    "file": "Strata/Sidebar/SidebarViewController.swift",
+    "find": "tree.stopBackgroundWork()",
+    "replace": "tree.fileDrops.cancel()",
+    "rule": "Window teardown: a retained sidebar keeps watching folders",
+    "tests": "PaneTabsTests/closingAWindowStopsItsTreeEvenIfTheSidebarIsRetained"
+  },
+  {
+    "file": "Strata/Sidebar/SidebarViewController.swift",
+    "find": "name: .operationLogChanged, object: services.transfers.history",
+    "replace": "name: .operationLogChanged, object: nil",
+    "rule": "Window teardown: another History can replace the sidebar’s Trash read",
+    "tests": "SidebarTrashTests/bothModesShareOneRead"
+  },
+  {
+    "file": "Strata/Sidebar/SidebarViewController.swift",
+    "find": "guard let self, !Task.isCancelled else { return }\n            trashRead = nil",
+    "replace": "guard let self else { return }\n            trashRead = nil",
+    "rule": "Window teardown: an old Trash read changes the sidebar after cancellation",
+    "tests": "SidebarTrashTests/bothModesShareOneRead"
   },
   {
     "file": "Strata/Model/Clipboard.swift",
@@ -2160,7 +2517,7 @@
   },
   {
     "file": "Strata/Remote/RemoteFiles.swift",
-    "find": "guard destination != path, !destination.hasPrefix(path + \"/\") else { return false }",
+    "find": "guard !FilePathKey(path).contains(FilePathKey(destination)) else { return false }",
     "replace": "// Allow moving into the source.",
     "rule": "A folder on a server is moved into itself",
     "tests": "RemoteFilesTests/movesOnAServer"
@@ -2181,21 +2538,21 @@
   },
   {
     "file": "Strata/Remote/RemoteSession.swift",
-    "find": "copied.append(try await client.copyForMove(item.key, to: toPrefix + item.key.dropFirst(fromPrefix.count)))",
-    "replace": "let done = try await client.copyForMove(item.key, to: toPrefix + item.key.dropFirst(fromPrefix.count)); try await client.removeCopied(done)",
+    "find": "copied.append(try await client.copyForMove(item.key, to: toPrefix + relative))",
+    "replace": "let done = try await client.copyForMove(item.key, to: toPrefix + relative); try await client.removeCopied(done)",
     "rule": "An S3 folder's keys are deleted before all are copied",
     "tests": "S3Tests/aCopyThatFails"
   },
   {
     "file": "Strata/Remote/RemoteSession.swift",
-    "find": "let items = try await client.listAll(fromPrefix).filter { $0.key.hasPrefix(fromPrefix) }",
-    "replace": "let items = try await client.listAll(fromPrefix)",
+    "find": "guard let relative = item.relative(to: fromPrefix) else { continue }",
+    "replace": "let relative = item.key.dropFirst(fromPrefix.count)",
     "rule": "An S3 rename trusts a listing that ignores the prefix",
     "tests": "S3Tests/renamingAFolder"
   },
   {
     "file": "Strata/Remote/RemoteSession.swift",
-    "find": "let items = try await client.listAll(prefix).filter { $0.key.hasPrefix(prefix) }",
+    "find": "let items = try await client.listAll(prefix).filter { ObjectListing.descendants.includes($0.key, prefix: prefix) }",
     "replace": "let items = try await client.listAll(prefix)",
     "rule": "An S3 delete trusts a listing that ignores the prefix",
     "tests": "S3Tests/deletingAFolder"
@@ -2322,7 +2679,7 @@
   },
   {
     "file": "Strata/Containers/ContainerCopies.swift",
-    "find": "        if depth == 3, source(of: folder.deletingLastPathComponent()) != nil { return }\n",
+    "find": "        if parts.count == 3, source(of: folder.deletingLastPathComponent()) != nil { return }\n",
     "replace": "",
     "rule": "A folder inside a container's own files is removed",
     "tests": "CacheRemovalTests/aContainers"
@@ -2413,11 +2770,11 @@
     "tests": "CacheRemovalTests/pruning"
   },
   {
-    "file": "Strata/AI/SemanticIndex.swift",
-    "find": "        try? FileManager.default.removeItem(at: storeURL)",
-    "replace": "        try? FileManager.default.removeItem(at: configuration.storeDirectory)",
-    "rule": "Resetting the content index removes its whole folder",
-    "tests": "CacheRemovalTests/resetting"
+    "file": "Strata/Index/ContentIndexDatabase.swift",
+    "find": "try files.remove(format: .database)",
+    "replace": "try files.remove(format: .database, named: \"notes.txt\")",
+    "rule": "Semantic reset removes only its own database and recovery files",
+    "tests": "CacheRemovalTests/resettingTheContentIndexRemovesOnlyItsStore"
   },
   {
     "file": "Strata/Model/SecureStorage.swift",
@@ -2691,8 +3048,8 @@
   },
   {
     "file": "Strata/Remote/RemoteFiles.swift",
-    "find": "guard ContainerCopies.isSafeName(name) else { throw RemoteError.refused(String(localized: \"That name can’t be used.\")) }\n        let (server, top, path) = try target(url)",
-    "replace": "let (server, top, path) = try target(url)",
+    "find": "guard ContainerCopies.isSafeName(name) else { throw RemoteError.refused(String(localized: \"That name can’t be used.\")) }\n        let (server, top, path) = try target(url, selected: selected)",
+    "replace": "let (server, top, path) = try target(url, selected: selected)",
     "rule": "A rename on a server accepts a path and moves the item",
     "tests": "RemoteFilesTests/renamingOnAServer"
   },
@@ -2788,8 +3145,8 @@
     "tests": "IndexWorkerTests/aChildGoneFromItsFolderLeavesTheIndex"
   },
   {
-    "file": "Strata/AI/SemanticIndex.swift",
-    "find": "sentenceRows = VectorRows(dimension: configuration.sentenceEmbeddings ? Embedder.sentenceDimension : 0)",
+    "file": "Strata/AI/SemanticCorpus.swift",
+    "find": "sentenceRows = VectorRows(dimension: sentences ? Embedder.sentenceDimension : 0)",
     "replace": "sentenceRows = VectorRows(dimension: Embedder.sentenceDimension)",
     "rule": "Memory: disabled sentence embeddings allocate no vector storage",
     "tests": "SemanticMemoryTests"
@@ -3125,8 +3482,8 @@
   },
   {
     "file": "Strata/Queue/TransferQueue.swift",
-    "find": "options.verify = verify ?? preferences.verifyCopies",
-    "replace": "options.verify = verify ?? !preferences.verifyCopies",
+    "find": "options.verify = preferences.verifyCopies",
+    "replace": "options.verify = !preferences.verifyCopies",
     "rule": "Transfer ownership ignores its verification preference",
     "tests": "TransferContextTests/queueUsesItsOwnCurrentPreferencesAndExplicitOverrides"
   },
@@ -3202,8 +3559,8 @@
   },
   {
     "file": "Strata/Queue/FileCommands.swift",
-    "find": "transfers.enqueue(urls, to: directory, mode: move ? .move : .copy, undo: undo, conflicts: conflicts)",
-    "replace": "TransferQueue.shared.enqueue(urls, to: directory, mode: move ? .move : .copy, undo: undo, conflicts: conflicts)",
+    "find": "transfers.enqueue(urls, to: directory",
+    "replace": "TransferQueue.shared.enqueue(urls, to: directory",
     "rule": "Browser service ownership browser transfers use the global queue",
     "tests": "TransferContextTests/replacementPanesAndBrowserCommandsKeepTheWindowServices"
   },
@@ -3223,15 +3580,15 @@
   },
   {
     "file": "Strata/Sidebar/SidebarFileDrops.swift",
-    "find": "transfers.enqueue(drop.sources, to: drop.target",
-    "replace": "TransferQueue.shared.enqueue(drop.sources, to: drop.target",
+    "find": "files.transfer(drop.sources, into: drop.target",
+    "replace": "FileCommands(transfers: .shared).transfer(drop.sources, into: drop.target",
     "rule": "Browser service ownership sidebar drops use the global queue",
     "tests": "TransferContextTests/bothSidebarDropModesUseTheWindowQueue"
   },
   {
-    "file": "Strata/Sidebar/SidebarViewController.swift",
-    "find": "                                    transfers: services.transfers, preferences: services.preferences,",
-    "replace": "                                    transfers: .shared, preferences: services.preferences,",
+    "file": "Strata/Sidebar/FolderTreeController.swift",
+    "find": "fileDrops = SidebarFileDrops(services: services)",
+    "replace": "fileDrops = SidebarFileDrops(services: .configured(transfers: .shared, visits: services.visits, windows: services.windows, remote: services.remote, containers: services.containers, containerStore: services.containerStore, clipboard: services.clipboard))",
     "rule": "Browser service ownership folder tree drops use the global queue",
     "tests": "TransferContextTests/bothSidebarDropModesUseTheWindowQueue"
   },
@@ -3273,8 +3630,8 @@
   },
   {
     "file": "Strata/Browser/BrowserViewController+Results.swift",
-    "find": "        let selection = pending.selection ?? selectedURLs\n        enterResults()\n        loading.showResults()\n        sizer.cancelPending()\n        mediaInfo.cancelPending()\n        results.tally = .matched(total)",
-    "replace": "        let selection = pending.selection ?? selectedURLs\n        enterResults()\n        sizer.cancelPending()\n        mediaInfo.cancelPending()\n        results.tally = .matched(total)",
+    "find": "        let selection = pending.selection ?? selectedURLs\n        enterResults()\n        loading.showResults()\n        cancelMetadataReads()\n        results.tally = .matched(total)",
+    "replace": "        let selection = pending.selection ?? selectedURLs\n        enterResults()\n        cancelMetadataReads()\n        results.tally = .matched(total)",
     "rule": "Directory read ownership a folder response replaces search results",
     "tests": "DirectoryReadSessionTests/resultsAndMessagesInvalidateOutstandingFolderReads"
   },
@@ -3430,7 +3787,7 @@
     "find": "now < until, canReuse()",
     "replace": "now < until",
     "rule": "Copy listing coordination reuses a fresh listing whose folder has disappeared",
-    "tests": "RemoteEnvironmentTests/reopeningAnSFTPFolderAfterItsParentListingRemovedTheCopy"
+    "tests": "RemoteEnvironmentTests/reopeningAnSFTPFolderAfterItsCopyIsRemoved"
   },
   {
     "file": "Strata/Connections/CopyListings.swift",
@@ -3448,7 +3805,28 @@
   },
   {
     "file": "Strata/Connections/CopyListings.swift",
-    "find": "key == path || key.hasPrefix(path == \"/\" ? \"/\" : path + \"/\")",
+    "find": "            running[key]?.request.task.cancel()\n",
+    "replace": "",
+    "rule": "Copy listing coordination publishes the invalidated server or container response",
+    "tests": "ServerSpellingTests/anInvalidatedReadCannotReplaceTheLastGoodListingOrReportItsError|CopyListingsTests/containerListingsUseTheSharedInvalidationRulesBeforeReportingFreshness"
+  },
+  {
+    "file": "Strata/Containers/ContainerFiles.swift",
+    "find": "        listings.invalidate(under: path)\n",
+    "replace": "",
+    "rule": "Copy listing coordination reports an error for a discarded container",
+    "tests": "CopyListingsTests/discardingAContainerCopyDrainsItsListingBeforeRemovingIt"
+  },
+  {
+    "file": "Strata/Containers/ContainerFiles.swift",
+    "find": "let result = try await readListing(source, path)\n            guard !Task.isCancelled, !closing.contains(topKey) else { return nil }",
+    "replace": "let result = try await readListing(source, path)\n            guard !closing.contains(topKey) else { return nil }",
+    "rule": "Copy listing coordination installs stale container placeholders before reading again",
+    "tests": "CopyListingsTests/containerListingsUseTheSharedInvalidationRulesBeforeReportingFreshness"
+  },
+  {
+    "file": "Strata/Connections/CopyListings.swift",
+    "find": "FilePathKey(path).contains(FilePathKey(key))",
     "replace": "key.hasPrefix(path)",
     "rule": "Copy listing coordination invalidates neighboring names as descendants",
     "tests": "CopyListingsTests/invalidationIncludesDescendantsButNeverLookalikesOrOtherCopies"
@@ -3539,7 +3917,7 @@
   },
   {
     "file": "Strata/Connections/CopyFetches.swift",
-    "find": "key == path || key.hasPrefix(path == \"/\" ? \"/\" : path + \"/\")",
+    "find": "FilePathKey(path).contains(FilePathKey(key))",
     "replace": "key.hasPrefix(path)",
     "rule": "Copy fetch coordination stops downloads in a neighboring copy",
     "tests": "CopyFetchesTests/teardownSelectsOnlyItsCopyAndTracksFilesAndTreesIndependently"
@@ -4416,8 +4794,8 @@
   },
   {
     "file": "Strata/Sidebar/SidebarFileDrops.swift",
-    "find": "self.generation == generation,",
-    "replace": "",
+    "find": "guard let self, let view, self.generation == generation,",
+    "replace": "guard let self, let view,",
     "rule": "Saved network shares enqueue a promised drop after the sidebar closed",
     "tests": "ShareSidebarTests/promisedFilesRespectCancellationAndTheMountThatAcceptedThem"
   },
@@ -4948,8 +5326,8 @@
   },
   {
     "file": "Strata/Remote/RemoteFiles.swift",
-    "find": "temporary: copies.root.appending(path: \".fetching\", directoryHint: .isDirectory)",
-    "replace": "temporary: RemoteCopyStore.shared.root.appending(path: \".fetching\", directoryHint: .isDirectory)",
+    "find": "let staging = copies.root.appending(path: \".fetching\", directoryHint: .isDirectory)",
+    "replace": "let staging = copies.root.deletingLastPathComponent().appending(path: \".fetching\", directoryHint: .isDirectory)",
     "rule": "Remote copy ownership downloads stage into another environments cache",
     "tests": "RemoteCopyOwnershipTests/matchingServerIDsKeepListingsDownloadsAndCleanupInTheirOwnEnvironment"
   },
@@ -4977,8 +5355,8 @@
   {
     "file": "Strata/Remote/RemoteFiles.swift",
     "rule": "Remote copy ownership moves validate only the first selected source",
-    "find": "let sources = try urls.map { ($0, try target($0)) }",
-    "replace": "let sources = try urls.prefix(1).map { ($0, try target($0)) }",
+    "find": "let sources = try urls.map { ($0, try target($0, selected: selected)) }",
+    "replace": "let sources = try urls.prefix(1).map { ($0, try target($0, selected: selected)) }",
     "tests": "RemoteCopyOwnershipTests/batchWritesValidateEverySourceOwnerBeforeChangingAnything"
   },
   {
@@ -5130,8 +5508,8 @@
   },
   {
     "file": "Strata/Remote/RemoteBrowsing.swift",
-    "find": "let found = try await reveal(folder)\n        try Task.checkCancellation()",
-    "replace": "let found = try await reveal(folder)",
+    "find": "let found = try await resolve(folder, start)\n        try Task.checkCancellation()",
+    "replace": "let found = try await resolve(folder, start)",
     "rule": "Server reader cancellation refuses a folder resolved after Cancel",
     "tests": "RemoteSessionOwnershipTests/cancellingServerResolutionDoesNotReturnALateFolder"
   },
@@ -5705,8 +6083,8 @@
   },
   {
     "file": "Strata/Browser/BrowserViewController+Actions.swift",
-    "find": "    func stopBackgroundWork() {\n        folderOptions?.detach(self)\n        cancelPendingActions()",
-    "replace": "    func stopBackgroundWork() {\n        folderOptions?.detach(self)",
+    "find": "folderOptions?.detach(self)\n        cancelPendingActions()",
+    "replace": "folderOptions?.detach(self)",
     "rule": "Provider fetch ownership closing a pane leaves selection prefetch running",
     "tests": "ProviderFetchTests/changingSelectionAndLeavingThePaneCancelItsPrefetch"
   },
@@ -5762,8 +6140,8 @@
   },
   {
     "file": "Strata/Browser/BrowserViewController+Actions.swift",
-    "find": "        loading.invalidate()\n        sizer.cancelPending()\n        mediaInfo.cancelPending()",
-    "replace": "        loading.invalidate()\n        sizer.cancelPending()",
+    "find": "        mediaInfo.onUpdate = nil\n        cancelMetadataReads()",
+    "replace": "        mediaInfo.onUpdate = nil\n        sizer.cancelPending()",
     "rule": "Provider media ownership closing a pane leaves media reads running",
     "tests": "ProviderMediaInfoTests/resultsMessagesAndClosingPanesCancelPendingMediaReads"
   },
@@ -6175,15 +6553,15 @@
   },
   {
     "file": "Strata/Queue/RemoteJobs.swift",
-    "find": "guard try await !copies.containsPlaceholderOffMain(in: otherProviders) else { throw CocoaError(.fileReadUnknown) }",
+    "find": "guard try !copies.containsPlaceholder(in: [source]) else { throw CocoaError(.fileReadUnknown) }",
     "replace": "guard true else { throw CocoaError(.fileReadUnknown) }",
     "rule": "Browser copy provider ownership upload job uploads an item that remained a placeholder",
     "tests": "BrowserCopyProviderTests/transfersAndUploadsUseTheirInjectedCopyProvidersAndRefusePlaceholders"
   },
   {
     "file": "Strata/Browser/ServerCommands.swift",
-    "find": "let job = RemoteUploadJob(urls, into: folder, skipping: skipping, expected: expected,\n                                      replacing: Set(clashing).subtracting(skipping), files: services.remote.files, copies: services.copies)",
-    "replace": "let job = RemoteUploadJob(urls, into: folder, skipping: skipping, files: .shared, copies: .live)",
+    "find": "let job = RemoteUploadJob(urls, into: folder, skipping: skipping, expected: expected,\n                                      replacing: Set(clashing).subtracting(skipping), files: services.remote.files,\n                                      copies: services.copies, selected: selected)",
+    "replace": "let job = RemoteUploadJob(urls, into: folder, skipping: skipping, files: .shared, copies: .live, selected: selected)",
     "rule": "Browser copy provider ownership upload job uses the global remote files and copy provider",
     "tests": "BrowserCopyProviderTests/transfersAndUploadsUseTheirInjectedCopyProvidersAndRefusePlaceholders"
   },
@@ -6196,15 +6574,15 @@
   },
   {
     "file": "Strata/Queue/RemoteChange.swift",
-    "find": "files.makeFolder(named: name, in: folder, expected: server, progress: progress)",
-    "replace": "RemoteFiles.shared.makeFolder(named: name, in: folder, expected: server, progress: progress)",
+    "find": "files.makeFolder(named: name, in: folder, expected: server, selected: selected, progress: progress)",
+    "replace": "RemoteFiles.shared.makeFolder(named: name, in: folder, expected: server, selected: selected, progress: progress)",
     "rule": "Browser copy provider ownership New Folder on a server uses the global remote files",
     "tests": "BrowserCopyProviderTests/serverCommandsAndDeletionsStayInTheirOwnBrowserServices"
   },
   {
     "file": "Strata/Queue/RemoteChange.swift",
-    "find": "files.rename(url, to: name, expected: server, progress: progress)",
-    "replace": "RemoteFiles.shared.rename(url, to: name, expected: server, progress: progress)",
+    "find": "files.rename(url, to: name, expected: server, selected: selected, progress: progress)",
+    "replace": "RemoteFiles.shared.rename(url, to: name, expected: server, selected: selected, progress: progress)",
     "rule": "Browser copy provider ownership server rename uses the global remote files",
     "tests": "BrowserCopyProviderTests/serverCommandsAndDeletionsStayInTheirOwnBrowserServices"
   },
@@ -6300,8 +6678,8 @@
     "tests": "ServicesRequestorTests/loadingAndReturningToTheSameFolderInvalidateAnEarlierRequest"
   },
   {
-    "file": "Strata/Browser/BrowserViewController+Services.swift",
-    "find": "        return window.makeFirstResponder(self) && window.firstResponder === self",
+    "file": "Strata/Views/FileContextMenu.swift",
+    "find": "        return window.makeFirstResponder(self) && self.window === window && window.firstResponder === self",
     "replace": "        window.makeFirstResponder(self)\n        return true",
     "rule": "File Services opens a contextual menu in a pane whose view could not take focus",
     "tests": "ServicesRequestorTests/aRightClickInTheOtherPanesListHandsItTheServices"
@@ -6640,6 +7018,97 @@
     "tests": "FileCommandOwnershipTests/renameConfirmationCannotOutliveItsNavigationOrRenameAnotherSelection"
   },
   {
+    "file": "Strata/Model/FileOps.swift",
+    "find": "underlying.domain == NSOSStatusErrorDomain, underlying.code == Int(errFSNotAFolder) else { return false }",
+    "replace": "underlying.domain == NSOSStatusErrorDomain else { return false }",
+    "rule": "Unusable-Trash disks: unrelated system errors offer permanent deletion",
+    "tests": "NoTrashTests/otherTrashFailuresAreNotAnExcuseToDelete"
+  },
+  {
+    "file": "Strata/Model/FileOps.swift",
+    "find": "guard error.code == .fileWriteUnknown,",
+    "replace": "guard error.code != .featureUnsupported,",
+    "rule": "Unusable-Trash disks: a permission or cancellation error offers permanent deletion",
+    "tests": "NoTrashTests/otherTrashFailuresAreNotAnExcuseToDelete"
+  },
+  {
+    "file": "Strata/Model/Trash.swift",
+    "find": "return lstat(marker.path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG",
+    "replace": "return lstat(marker.resolvingSymlinksInPath().path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG",
+    "rule": "Unusable-Trash disks: a link where the Trash belongs is mistaken for a regular file",
+    "tests": "NoTrashTests/onlyARegularFileAtTheDisksTrashPathExplainsANotFolderError"
+  },
+  {
+    "file": "Strata/Model/FileOps.swift",
+    "find": "guard let original, NoTrash.explains(error, for: url) else { throw error }",
+    "replace": "guard let original, error.code == .featureUnsupported else { throw error }",
+    "rule": "Unusable-Trash disks: a file where the Trash belongs prevents an offer for the selected item",
+    "tests": "NoTrashTests/aFileWhereTheTrashFolderBelongsOffersDeleteImmediatelyAndChangesNothing"
+  },
+  {
+    "file": "Strata/Model/TrashBatch.swift",
+    "find": "remaining.append(original)",
+    "replace": "throw FileOps.NoTrash(items: [original])",
+    "rule": "Unusable-Trash disks: a failed move loses the other disk’s Undo",
+    "tests": "NoTrashTests/aMixedBatchOffersOnlyTheFailuresAndCanUndoOnlyWhatMoved"
+  },
+  {
+    "file": "Strata/Browser/Deletion.swift",
+    "find": "alert.buttons[1].keyEquivalent = \"\\r\"",
+    "replace": "alert.buttons[0].keyEquivalent = \"\\r\"",
+    "rule": "Unusable-Trash disks: Return confirms permanent deletion",
+    "tests": "NoTrashTests/aFileWhereTheTrashFolderBelongsOffersDeleteImmediatelyAndChangesNothing"
+  },
+  {
+    "file": "Strata/Browser/Deletion.swift",
+    "find": "let item = try original.reopen()",
+    "replace": "let item = try ChosenFile(original.url)",
+    "rule": "Unusable-Trash disks: a new item or parent inherits the previous selection",
+    "tests": "NoTrashTests/aReplacedTargetCannotBeOfferedForPermanentDeletion|NoTrashTests/aNewParentCannotBorrowTheOldParentsDecision"
+  },
+  {
+    "file": "Strata/Browser/Deletion.swift",
+    "find": "                    if let readOnlyRefusal { throw readOnlyRefusal }\n                    guard refused.isEmpty else { throw FileIdentity.Mismatch() }",
+    "replace": "                    // Ignore a newly protected item.",
+    "rule": "Unusable-Trash disks: a read-only item no longer stops the fallback",
+    "tests": "NoTrashTests/aReadOnlyItemWithholdsTheWholeFallback"
+  },
+  {
+    "file": "Strata/Browser/Deletion.swift",
+    "find": "present(FileAlerts.failureAlert(failures, .delete), window) { _ in }",
+    "replace": "return",
+    "rule": "Unusable-Trash disks: the original window loses the report of a replacement during confirmation",
+    "tests": "NoTrashTests/approvalDeletesOnlyTheOriginalItemAndReportsReplacementsToItsOwnWindow"
+  },
+  {
+    "file": "Strata/Browser/Deletion.swift",
+    "find": "            decision = nil\n",
+    "replace": "",
+    "rule": "Unusable-Trash disks: a cancelled confirmation keeps its files and accepts a second answer",
+    "tests": "NoTrashTests/aDismissedConfirmationReleasesItsFilesAndIgnoresLateApproval"
+  },
+  {
+    "file": "Strata/Browser/Deletion.swift",
+    "find": "guard !hadWindow || FileAlerts.canStillAsk(in: window) else { return }",
+    "replace": "// Ignore the window closing during confirmation.",
+    "rule": "Unusable-Trash disks: a closed window can approve a late deletion",
+    "tests": "NoTrashTests/aDismissedConfirmationReleasesItsFilesAndIgnoresLateApproval"
+  },
+  {
+    "file": "Strata/Sidebar/SidebarViewController.swift",
+    "find": "let confirming = Deletion.confirm(.noTrash(noTrash), in: window, files: files, canAsk: { true }, present: present) {}",
+    "replace": "let confirming = Deletion.confirm(.noTrash(noTrash), in: nil, files: files, canAsk: { true }, present: present) {}",
+    "rule": "Unusable-Trash disks: a sidebar drop forgets which window should confirm it",
+    "tests": "NoTrashTests/theSidebarAsksItsOwnWindowOnlyAboutTheDrop"
+  },
+  {
+    "file": "Strata/Model/FileOps.swift",
+    "find": "guard owns(url) else { return nil }",
+    "replace": "// Skip the last ownership check.",
+    "rule": "Unusable-Trash disks: Undo moves a replacement after checking its volume",
+    "tests": "NoTrashTests/undoRechecksOwnershipAfterVolumePreflight"
+  },
+  {
     "file": "Strata/Queue/FileCommands.swift",
     "find": "try await FileOps.trashInBackground(urls, undo: undo, copies: copies, history: history)",
     "replace": "try await FileOps.trashInBackground(urls, undo: undo, copies: copies, history: .shared)",
@@ -6889,7 +7358,7 @@
     "rule": "Security review: absolute hardlink targets remain container absolute paths",
     "tests": "ContainerTests",
     "find": "hardlinks.append((parts, entry.linkTarget))",
-    "replace": "hardlinks.append((parts, streamName(entry.linkTarget)))"
+    "replace": "hardlinks.append((parts, ContainerArchivePaths.name(entry.linkTarget)))"
   },
   {
     "file": "Strata/Containers/CopyWriter.swift",
@@ -6897,7 +7366,7 @@
     "tests": "ContainerTests",
     "edits": [
       {
-        "find": "&& materialized.contains(targetParts.map(folded).joined(separator: \"/\"))",
+        "find": "&& materialized.contains(FilePathKey(targetParts.joined(separator: \"/\")))",
         "replace": "&& true"
       },
       {
@@ -7532,8 +8001,8 @@
   },
   {
     "file": "Strata/Browser/BrowserViewController.swift",
-    "find": "return !isLoadingFolder && !inlineRename.isEditing",
-    "replace": "return !inlineRename.isEditing",
+    "find": "return isViewLoaded && !isLoadingFolder && !inlineRename.isEditing",
+    "replace": "return isViewLoaded && !inlineRename.isEditing",
     "rule": "Type-to-filter: typing from the sidebar searches the previous folder while the new one loads",
     "tests": "SidebarPendingFolderTests/typingCannotOpenAnItemFromThePreviousFolder"
   },
@@ -9933,8 +10402,8 @@
         "replace": "let chosen = outermost(urls).filter { canTrash($0, copies: copies) }"
       },
       {
-        "find": "for url in chosen where owns(url) {",
-        "replace": "for url in chosen {"
+        "find": "if let result = try moveToTrash(url, when: owns) {",
+        "replace": "if let result = try moveToTrash(url, when: { _ in true }) {"
       }
     ]
   },
@@ -10727,8 +11196,8 @@
   },
   {
     "file": "Strata/Containers/CopyWriter.swift",
-    "find": "        guard let target = ContainerCopies.copyLinkTarget(entry.linkTarget, at: base + \"/\" + name) else { return }\n",
-    "replace": "        let target = entry.linkTarget\n",
+    "find": "                guard let target = ContainerCopies.copyLinkTarget(entry.linkTarget, at: base + \"/\" + name) else {\n                    if found != nil { try discard(name, in: fd, result: &result) }\n                    continue\n                }",
+    "replace": "                let target = entry.linkTarget",
     "rule": "A container's listed link leads where it leads on this Mac, out of the copy",
     "tests": "ContainerTests/listingsAreWrittenWithoutEscapingTheFolder"
   },
@@ -11021,8 +11490,8 @@
   },
   {
     "file": "Strata/Browser/LocalFileCommands.swift",
-    "find": "guard let context, context.navigationRevision == revision else { return }\n            let shown",
-    "replace": "guard let context else { return }\n            let shown",
+    "find": "guard let context, context.navigationRevision == revision else { return }\n            Self.show(job",
+    "replace": "guard let context else { return }\n            Self.show(job",
     "rule": "Local command visits reject completed transfers from a prior visit",
     "tests": "LocalFileCommandsTests/completedTransfersKeepTheirSelectionWithTheirOriginalVisit"
   },
@@ -11106,8 +11575,8 @@
   },
   {
     "file": "Strata/AI/SemanticIndex.swift",
-    "find": "            guard !Task.isCancelled, scope.accepts(policy) else { return }\n            if let record,",
-    "replace": "            if Task.isCancelled { remove(path) }\n            if let record,",
+    "find": "            guard current() else { return }\n            if let record,",
+    "replace": "            if Task.isCancelled { library.remove(path) }\n            if let record,",
     "rule": "Semantic cancellation preserves existing passages after a cancelled refresh",
     "tests": "EmbedderCancellationTests/aCancelledRefreshPreservesItsExistingPassagesAndSavedIndex"
   },
@@ -11208,6 +11677,48 @@
     "find": "if entry.isFolder { return .kind(.folders) }",
     "replace": "// Classify a folder by its suffix.",
     "tests": "ExtensionGroupingTests/storedNamesDecideTheGroupEvenWhenExtensionsAreHidden"
+  },
+  {
+    "file": "Strata/Browser/ListSections.swift",
+    "rule": "Restored lists: a second batch inserts into the outline before it has a data source",
+    "find": "listIsReady && !rows.isEmpty && listGrouping == .none && listSections.roots == nil\n            && outlineView.numberOfChildren(ofItem: nil) == rows.count",
+    "replace": "!rows.isEmpty && listGrouping == .none && listSections.roots == nil",
+    "tests": "ProgressiveDirectoryTests/aListFirstShownBetweenBatchesStartsWithAllItsRowsAndTheRequestedSelection"
+  },
+  {
+    "file": "Strata/Browser/ListSections.swift",
+    "rule": "Restored lists: an attached outline gets an insertion against a stale root count",
+    "find": "\n            && outlineView.numberOfChildren(ofItem: nil) == rows.count",
+    "replace": "",
+    "tests": "ProgressiveDirectoryTests/aListFirstShownBetweenBatchesStartsWithAllItsRowsAndTheRequestedSelection"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController+Modes.swift",
+    "rule": "Restored lists: a detached view receives a focus request",
+    "find": "        guard target.window === window else { return false }\n",
+    "replace": "",
+    "tests": "BackgroundTabTests/onlyAnAttachedBrowserAndItsCurrentViewCanTakeFocus"
+  },
+  {
+    "file": "Strata/Window/Pane.swift",
+    "rule": "Restored lists: the pane host is still unloaded when selection restoration updates its bars",
+    "find": "        view = root\n        addChild(browser)\n        browser.view.translatesAutoresizingMaskIntoConstraints = false",
+    "replace": "        addChild(browser)\n        browser.view.translatesAutoresizingMaskIntoConstraints = false\n        view = root",
+    "tests": "PaneTabSessionTests/firstSelectionCanUpdateTheHostWhileItsBrowserLoads"
+  },
+  {
+    "file": "Strata/Browser/DirectoryReadSession.swift",
+    "rule": "Restored lists: a delivery takes the follow-up belonging to its replacement",
+    "find": "            guard generation == self.generation else { return }\n            readAgain.take()?()",
+    "replace": "            readAgain.take()?()",
+    "tests": "ProgressiveDirectoryTests/landingCallbacksCannotPublishTheOldBatchAfterNavigating"
+  },
+  {
+    "file": "Strata/Browser/ListSections.swift",
+    "rule": "Restored lists: a metadata reorder skips the native moves after first display",
+    "find": "guard !moves.isEmpty else { return true }",
+    "replace": "guard moves.isEmpty else { return true }",
+    "tests": "ProgressiveDirectoryTests/metadataReorderingOnlyMovesRowsInAnAttachedUngroupedList"
   },
   {
     "file": "Strata/Browser/ListSections.swift",
@@ -11385,9 +11896,198 @@
     "tests": "DiskSpaceTests/freeSpaceAndReclaimableAvailabilityRemainDistinctInTheFooter"
   },
   {
+    "file": "Strata/Model/RemovalVolume.swift",
+    "find": "return .mounted(URL(filePath: path, directoryHint: .isDirectory))",
+    "replace": "return .writable",
+    "rule": "Volume Trash ownership: a removable volume loses its per-user Trash",
+    "tests": "NoTrashTests/aMountedDiskKeepsItsOwnTrashAndHistoryCanUndoTheFallback"
+  },
+  {
+    "file": "Strata/Model/TrashBatch.swift",
+    "find": "        try Task.checkCancellation()\n        let url = original.url",
+    "replace": "        let url = original.url",
+    "rule": "Volume Trash ownership: a cancelled move continues into permanent deletion planning",
+    "tests": "TrashFallbackTests/aCancelledRequestCannotStartAnotherVolumeMove"
+  },
+  {
+    "file": "Strata/Model/TrashBatch.swift",
+    "find": "guard item.file.isCurrent else { throw FileIdentity.Mismatch() }",
+    "replace": "// Accept any later occupant.",
+    "rule": "Volume Trash ownership: a later selection is replaced while an earlier move runs",
+    "tests": "TrashFallbackTests/aLaterSelectionCannotBeReplacedDuringAnEarlierMove"
+  },
+  {
     "file": "Strata/Model/FileOps.swift",
-    "find": "if let refusal = RemovalVolume.refusal(in: urls, read: volume) { return ([], [], [], refusal) }",
-    "replace": "// Skip the read-only batch preflight.",
+    "find": "landed.set(original, at: result)",
+    "replace": "landed.record([result])",
+    "rule": "Volume Trash ownership: synchronous Undo adopts a new occupant at the returned path",
+    "tests": "TrashFallbackTests/aReplacedTrashResultBelongsToNeitherUndoNorHistory"
+  },
+  {
+    "file": "Strata/Browser/Deletion.swift",
+    "find": "} onCancel: { confirming.cancel() }",
+    "replace": "} onCancel: {}",
+    "rule": "Volume Trash ownership: a cancelled command presents permanent deletion",
+    "tests": "LocalFileCommandsTests/cancelledTrashCannotAskAboutDeletionOrShowAnError|NoTrashTests/cancellingTheOwnerDuringPlanningSuppressesTheQuestion"
+  },
+  {
+    "file": "Strata/Browser/LocalFileCommands.swift",
+    "find": "if !Task.isCancelled, !(error is CancellationError) { context.presentFileError(error) }",
+    "replace": "context.presentFileError(error)",
+    "rule": "Volume Trash ownership: a cancelled command presents an error after its owner leaves",
+    "tests": "LocalFileCommandsTests/cancelledTrashCannotAskAboutDeletionOrShowAnError"
+  },
+  {
+    "file": "Strata/Model/TrashBatch.swift",
+    "find": "guard unsupported || canTryVolume,",
+    "replace": "guard unsupported || Trash.unavailable(error),",
+    "rule": "Volume Trash ownership: a local permission error offers permanent deletion",
+    "tests": "TrashFallbackTests/aStartupDiskPermissionErrorRemainsAPermissionError"
+  },
+  {
+    "file": "Strata/Model/FileOps.swift",
+    "find": "identities.append(item.file.identity)",
+    "replace": "identities.append(FileIdentity.read(destination.path))",
+    "rule": "Volume Trash ownership: Undo and History adopt a replacement at a returned Trash path",
+    "tests": "TrashFallbackTests/aReplacedTrashResultBelongsToNeitherUndoNorHistory"
+  },
+  {
+    "file": "Strata/Browser/Deletion.swift",
+    "find": "let item = try original.reopen()",
+    "replace": "guard let item = try? original.reopen() else { return nil }",
+    "rule": "Volume Trash ownership: a replacement still leaves a partial deletion question",
+    "tests": "TrashFallbackTests/aReplacedMemberInvalidatesTheEntireFallback"
+  },
+  {
+    "file": "Strata/Model/Trash.swift",
+    "find": "trash.st_mode & (S_IWGRP | S_IWOTH) == 0 else { throw FileIdentity.Mismatch() }",
+    "replace": "true else { throw FileIdentity.Mismatch() }",
+    "rule": "Volume Trash ownership: other users can change entries in a Trash chosen for a move",
+    "tests": "TrashFallbackTests/aSharedTrashCannotReceiveTheSelectionOrAuthorizeDeletion"
+  },
+  {
+    "file": "Strata/Model/Trash.swift",
+    "find": "guard faccessat(current, \".\", W_OK | X_OK, 0) != 0, errno == EACCES || errno == EPERM else { throw error }",
+    "replace": "// Treat any rename failure as a denied Trash.",
+    "rule": "Volume Trash ownership: a source permission error authorizes a deletion offer",
+    "tests": "TrashFallbackTests/aSourceDenialDoesNotMakeAWritableTrashUnavailable"
+  },
+  {
+    "file": "Strata/Model/Trash.swift",
+    "find": "try directory.verify(reopened: current)",
+    "replace": "// Trust a new directory at the old name.",
+    "rule": "Volume Trash ownership: a collision redirects a move into another Trash",
+    "tests": "TrashFallbackTests/aCollisionCannotRedirectTheRetry"
+  },
+  {
+    "file": "Strata/Model/DirectoryEnumeration.swift",
+    "find": "        var entries: [FileEntry] = []",
+    "replace": "        var entries: [FileEntry] = []\n        listed = [:]",
+    "rule": "Volume Trash ownership: a repeated directory row fails a refresh at a batch boundary",
+    "tests": "DirectoryListingTests/repeatedRowsAcrossBatchesMustStillMatchTheirFirstListing"
+  },
+  {
+    "file": "Strata/Model/DirectoryEnumeration.swift",
+    "find": "guard entry == prior, let number = entry.fileNumber",
+    "replace": "guard let number = entry.fileNumber",
+    "rule": "Volume Trash ownership: a changed row replaces an earlier listing without a refusal",
+    "tests": "DirectoryListingTests/aRepeatedListingRowIsAcceptedOnceOnlyWhileItStillNamesTheSameFile|DirectoryListingTests/repeatedRowsAcrossBatchesMustStillMatchTheirFirstListing"
+  },
+  {
+    "file": "Strata/Model/FileOps.swift",
+    "find": "try FileManager.default.trashItem(at: url, resultingItemURL: &result)\n        return result as URL?",
+    "replace": "throw CocoaError(.fileWriteNoPermission)",
+    "rule": "Volume Trash fallback: a working Trash never gets the chosen items",
+    "tests": "TrashUndoTests/onlyTheSelectionGoesAndUndoPutsItBack"
+  },
+  {
+    "file": "Strata/Model/Trash.swift",
+    "find": "if destination < 0, errno == EACCES, retry {",
+    "replace": "if false {",
+    "rule": "Volume Trash retry: a brief denial skips a usable Trash",
+    "tests": "TrashFallbackTests/aBriefDenialRetriesOnlyTheTrashOpenAndPreservesCollisions"
+  },
+  {
+    "file": "Strata/Model/Trash.swift",
+    "find": "let retry = !deniedRoots.contains(key)",
+    "replace": "let retry = true",
+    "rule": "Volume Trash retry: each sibling waits for an inaccessible Trash",
+    "tests": "TrashFallbackTests/aPersistentDenialWaitsOnlyOnceForSiblings"
+  },
+  {
+    "file": "Strata/Model/Trash.swift",
+    "find": "return try item.withParent { parent, name, info in",
+    "replace": "let item = try ChosenFile(item.url)\n        return try item.withParent { parent, name, info in",
+    "rule": "Volume Trash retry: a replacement moves after waiting",
+    "tests": "TrashFallbackTests/aReplacementDuringTheRetryNeverMoves"
+  },
+  {
+    "file": "Strata/Model/Trash.swift",
+    "find": "try ExclusiveRename.move(name, in: parent, to: target, in: current, expected: item.identity, using: attempt)",
+    "replace": "throw POSIXError(.EACCES)",
+    "rule": "Volume Trash fallback: a writable Trash is skipped after native failure",
+    "tests": "TrashFallbackTests/nativeFailureMovesToTheVolumesTrashWithoutReplacingAnythingAndUndoRestoresTheSelection"
+  },
+  {
+    "file": "Strata/Model/Trash.swift",
+    "find": "where error.code == .EEXIST || error.code == .ENOTEMPTY {\n                continue",
+    "replace": "where error.code == .EEXIST || error.code == .ENOTEMPTY {\n                throw error",
+    "rule": "Volume Trash fallback: a collision prevents moving the new item under another name",
+    "tests": "TrashFallbackTests/nativeFailureMovesToTheVolumesTrashWithoutReplacingAnythingAndUndoRestoresTheSelection"
+  },
+  {
+    "file": "Strata/Model/Trash.swift",
+    "find": "open(folder.path, O_SEARCH | O_NOFOLLOW_ANY | O_CLOEXEC)",
+    "replace": "open(folder.path, O_SEARCH | O_CLOEXEC)",
+    "rule": "Volume Trash fallback: a linked Trash redirects the move",
+    "tests": "TrashFallbackTests/aLinkedTrashNeverReceivesTheSelection"
+  },
+  {
+    "file": "Strata/Model/TrashBatch.swift",
+    "find": "let item = try? original.reopen()",
+    "replace": "let item = try? ChosenFile(url)",
+    "rule": "Volume Trash fallback: a replacement inherits the native attempt",
+    "tests": "TrashFallbackTests/aReplacementDuringTheNativeAttemptNeverMovesOrGetsOffered"
+  },
+  {
+    "file": "Strata/Model/FileOps.swift",
+    "find": "identities.append(item.file.identity)",
+    "replace": "identities.append(nil)",
+    "rule": "Volume Trash fallback: History loses a manual move in a mixed selection",
+    "tests": "TrashFallbackTests/mixedVolumesKeepNativeAndManualMovesTogetherAndOfferOnlyRemovableFailures"
+  },
+  {
+    "file": "Strata/Browser/Deletion.swift",
+    "find": "alert.buttons[1].keyEquivalent = \"\\r\"",
+    "replace": "alert.buttons[1].keyEquivalent = \"\"",
+    "rule": "Volume Trash fallback: Cancel loses its default shortcut",
+    "tests": "TrashFallbackTests/deniedTrashRequiresExplicitApprovalAndKeepsTheWholeSelection"
+  },
+  {
+    "file": "Strata/Browser/Deletion.swift",
+    "find": "guard Trash.canDelete(item) else { refused.append(item.url); return nil }",
+    "replace": "// Skip checking the item.",
+    "rule": "Volume Trash fallback: a locked item is offered for deletion",
+    "tests": "TrashFallbackTests/sourcePermissionsAndUnrelatedErrorsNeverOfferDeletion"
+  },
+  {
+    "file": "Strata/Model/ChosenFile.swift",
+    "find": "current.identity == identity, current.parent.original == parent else",
+    "replace": "current.identity == identity else",
+    "rule": "Volume Trash fallback: a new parent inherits a failed move before the question",
+    "tests": "TrashFallbackTests/aReplacementCannotInheritTheFailedMoveBeforeOrAfterThePrompt"
+  },
+  {
+    "file": "Strata/Model/TrashBatch.swift",
+    "find": "remaining.append(original)",
+    "replace": "remaining += [original, original]",
+    "rule": "Volume Trash fallback: a failed item appears twice in the question",
+    "tests": "TrashFallbackTests/onlyFailedItemsAreOfferedAndOnlySuccessfulMovesAreUndoable"
+  },
+  {
+    "file": "Strata/Model/TrashBatch.swift",
+    "find": "if let refusal = disk.refusal(for: url) { throw refusal }",
+    "replace": "// Skip checking this item.",
     "rule": "Read-only removal Trash moves writable items before discovering a protected item",
     "tests": "RemovalVolumeTests/aReadOnlyItemRefusesTheWholeTrashSelectionBeforeAnythingMoves"
   },
@@ -12188,30 +12888,30 @@
     "tests": "IndexWorkerTests/aFailedDescendantCanRecoverAfterItsParentsDeepRead"
   },
   {
-    "file": "Strata/AI/SemanticIndex.swift",
-    "find": "        if !chunks.isEmpty { indexedFileCount += 1 }\n        unsavedChanges += 1",
-    "replace": "        unsavedChanges += 1",
+    "file": "Strata/AI/SemanticCorpus.swift",
+    "find": "        if !chunks.isEmpty { indexedFileCount += 1 }",
+    "replace": "        // Leave the new document uncounted.",
     "rule": "Semantic progress: new searchable documents increment their count",
     "tests": "SemanticProgressTests"
   },
   {
-    "file": "Strata/AI/SemanticIndex.swift",
-    "find": "            if !chunks.isEmpty { indexedFileCount += 1 }",
-    "replace": "            // Forget the loaded searchable document.",
+    "file": "Strata/AI/SemanticCorpus.swift",
+    "find": "        remove(path)\n        var chunks:",
+    "replace": "        var chunks:",
     "rule": "Semantic progress: loaded duplicate records count each searchable path once",
     "tests": "SemanticProgressTests"
   },
   {
-    "file": "Strata/AI/SemanticIndex.swift",
+    "file": "Strata/AI/SemanticCorpus.swift",
     "find": "        if !file.chunks.isEmpty { indexedFileCount -= 1 }",
-    "replace": "        // Leave removed records counted.",
+    "replace": "        // Keep removed documents counted.",
     "rule": "Semantic progress: replaced and removed documents update their count",
     "tests": "SemanticProgressTests"
   },
   {
     "file": "Strata/AI/SemanticIndex.swift",
-    "find": "        indexedFileCount = 0\n        wordRows.removeAll()",
-    "replace": "        wordRows.removeAll()",
+    "find": "        writing = nil\n        library = SemanticLibrary(sentences: configuration.sentenceEmbeddings)",
+    "replace": "        writing = nil",
     "rule": "Semantic progress: reset clears the searchable document count",
     "tests": "SemanticProgressTests"
   },
@@ -12232,20 +12932,20 @@
   {
     "file": "Strata/AI/SemanticIndex.swift",
     "find": "if now() - lastSave >= Self.checkpointInterval { await save() }",
-    "replace": "if unsavedChanges >= 100 || now() - lastSave >= Self.checkpointInterval { await save() }",
+    "replace": "if indexedFileCount >= 100 || now() - lastSave >= Self.checkpointInterval { await save() }",
     "rule": "Semantic checkpoint: document counts cannot cause checkpoints before their interval",
     "tests": "SemanticProgressTests/checkpointsWaitForTheirIntervalAndCompletionAlwaysSaves"
   },
   {
     "file": "Strata/AI/SemanticIndex.swift",
-    "find": "            unsavedChanges += changes",
-    "replace": "            // Forget the failed snapshot.",
-    "rule": "Semantic checkpoint: failed snapshots remain pending for the next save",
+    "find": "            library.retry(write.checkpoint)",
+    "replace": "            // Lose the failed changes.",
+    "rule": "Semantic checkpoint: failed changes remain pending for the next save",
     "tests": "SemanticProgressTests/aFailedSaveRetainsItsChangesForTheNextAttempt"
   },
   {
     "file": "Strata/AI/SemanticIndex.swift",
-    "find": "            await save()\n            throw error",
+    "find": "            if pass === current { await save() }\n            throw error",
     "replace": "            throw error",
     "rule": "Semantic checkpoint: cancellation checkpoints the documents already finished",
     "tests": "SemanticProgressTests/cancellingAnUpdateSavesFinishedDocumentsBeforeTheCheckpointInterval"
@@ -12519,8 +13219,8 @@
   },
   {
     "file": "Strata/AI/SemanticIndex.swift",
-    "find": "        for path in files.keys where scanned.found[path] == nil && !Self.isDatalessOrInsideDataless(path, dataless: scanned.dataless) {",
-    "replace": "        for path in files.keys where scanned.found[path] == nil {",
+    "find": "for path in library.corpus.files.keys where scanned.found[path] == nil && !Self.isDatalessOrInsideDataless(path, dataless: scanned.dataless) {",
+    "replace": "for path in library.corpus.files.keys where scanned.found[path] == nil {",
     "rule": "Documents offloaded to iCloud stay in the content index",
     "tests": "SemanticProgressTests/datalessCloudFilesAreSkippedWithoutStampingAndIndexedOnceDownloadedWithUnchangedMetadata"
   },
@@ -13044,8 +13744,8 @@
   },
   {
     "file": "Strata/Index/IndexDatabaseFiles.swift",
-    "find": "if format != .plain { try sweepStaleTemporaries() }",
-    "replace": "if format == .database { try sweepStaleTemporaries() }",
+    "find": "if format != .plain { try sweepStaleTemporaries(of: name) }",
+    "replace": "if format == .database { try sweepStaleTemporaries(of: name) }",
     "rule": "The saved index: the temporary files an earlier format's saves left behind go with it",
     "tests": "IndexWorkerTests/anIndexRemovesTheFilesOfFormatsNoCopyStillReadsAndNothingElse"
   },
@@ -13899,7 +14599,91 @@
   },
   {
     "file": "Strata/Browser/BrowserViewController.swift",
-    "find": "        tellingOfSizes.send(())\n",
+    "find": "        sizesArrived = []\n",
+    "replace": "",
+    "rule": "Pending folder sizes reach a closed tab or a later visit to the same folder",
+    "tests": "PaneTabsTests/closingATabOrWindowWithdrawsItsQueuedFolderSizes|PaneTabsTests/revisitingAFolderDoesNotPublishSizesFromItsPreviousVisit"
+  },
+  {
+    "file": "Strata/Containers/ContainerArchivePaths.swift",
+    "find": "return FilePathKey(name).relative(to: FilePathKey(folder))",
+    "replace": "return name.hasPrefix(folder + \"/\") ? name.dropFirst(folder.count + 1) : nil",
+    "rule": "Container archive copies: a combining mark joins the preceding directory separator",
+    "tests": "ContainerTests/listingAndCopyingKeepNamesThatStartWithACombiningMark|ContainerTests/anArchiveRootAndItsChildrenKeepTheirExactSpelling"
+  },
+  {
+    "file": "Strata/Containers/ContainerArchivePaths.swift",
+    "find": "guard entry.kind == .directory else { throw ContainerAPIError.notFound }",
+    "replace": "",
+    "rule": "Container archive copies: a file is mistaken for a folder listing",
+    "tests": "ContainerTests/onlyACompleteFolderListingCanRetireCachedChildren"
+  },
+  {
+    "file": "Strata/Containers/ContainerArchivePaths.swift",
+    "find": "guard reader.isFinished else { throw ContainerAPIError.transport(.closed) }",
+    "replace": "",
+    "rule": "Container archive copies: a partial response retires cached items",
+    "tests": "ContainerTests/onlyACompleteFolderListingCanRetireCachedChildren"
+  },
+  {
+    "file": "Strata/Containers/ContainerListing.swift",
+    "find": "contents[FilePathKey(file.name)] = file.data",
+    "replace": "contents[FilePathKey(file.name.precomposedStringWithCanonicalMapping)] = file.data",
+    "rule": "Container archive copies: another spelling supplies a listed file's bytes",
+    "tests": "ContainerTests/aContainersListingAndFullCopyKeepTheFirstVisibleSpelling"
+  },
+  {
+    "file": "Strata/Containers/CopyWriter.swift",
+    "find": "if let spelling = seen[key], !spelling.utf8.elementsEqual(path.utf8) { return nil }",
+    "replace": "if let spelling = seen[key], spelling != path { return nil }",
+    "rule": "Container archive copies: equivalent folder names mix their children",
+    "tests": "ContainerTests/aContainersListingAndFullCopyKeepTheFirstVisibleSpelling"
+  },
+  {
+    "file": "Strata/Containers/CopyWriter.swift",
+    "find": "try removeFromCopy(old, in: fd)",
+    "replace": "_ = old",
+    "rule": "Container archive copies: a refreshed tree reuses another spelling's cached data",
+    "tests": "ContainerTests/refreshingAContainerTreeDoesNotReuseBytesFromAnotherSpelling"
+  },
+  {
+    "file": "Strata/Containers/CopyWriter.swift",
+    "find": "&& materialized.contains(FilePathKey(targetParts.joined(separator: \"/\")))",
+    "replace": "&& materialized.contains(where: { $0.spelling == targetParts.joined(separator: \"/\") })",
+    "rule": "Container archive copies: a hardlink borrows a different file's bytes",
+    "tests": "ContainerTests/aHardlinkNeedsItsOwnBytesWhenAnotherSpellingWasCopied"
+  },
+  {
+    "file": "Strata/Containers/CopyWriter.swift",
+    "find": "unlinkat(fd, temp, 0)\n            throw CocoaError(.fileWriteUnknown)\n        }\n    }\n\n    private static func makePlaceholder",
+    "replace": "unlinkat(fd, temp, 0)\n        }\n    }\n\n    private static func makePlaceholder",
+    "rule": "Container archive copies: installing a streamed file fails silently",
+    "tests": "ContainerTests/aFailedInstallationDoesNotPublishOrSweepAnIncompleteCopy"
+  },
+  {
+    "file": "Strata/Containers/CopyWriter.swift",
+    "find": "guard child >= 0 else { throw CocoaError(.fileWriteNoPermission) }",
+    "replace": "guard child >= 0 else { return }",
+    "rule": "Container archive copies: an unwritable folder counts as installed",
+    "tests": "ContainerTests/aFailedInstallationDoesNotPublishOrSweepAnIncompleteCopy"
+  },
+  {
+    "file": "Strata/Containers/CopyWriter.swift",
+    "find": "guard symlinkat(target, fd, name) == 0 else { throw CocoaError(.fileWriteUnknown) }",
+    "replace": "symlinkat(target, fd, name)",
+    "rule": "Container archive copies: a failed symlink counts as installed",
+    "tests": "ContainerTests/aFailedInstallationDoesNotPublishOrSweepAnIncompleteCopy"
+  },
+  {
+    "file": "Strata/Containers/CopyWriter.swift",
+    "find": "if found != nil { try discard(name, in: fd, result: &result) }",
+    "replace": "",
+    "rule": "Container archive copies: an unreadable link keeps the previous target",
+    "tests": "ContainerTests/anUnreadableLinkDoesNotHideItsSiblingsOrKeepAnOldTarget"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController.swift",
+    "find": "        sizeNotification?.send(())\n",
     "replace": "        tellOfSizesArrived()\n",
     "rule": "Folder sizes you ask for: the window hears once of the sizes that arrive in a stretch",
     "tests": "FolderSizerAskedTests/theWindowHearsOnceOfTheSizesThatArriveInAStretch"
@@ -14508,15 +15292,15 @@
   },
   {
     "file": "Strata/Previewing/PreviewGridController.swift",
-    "find": "        selectionIndexPaths = indexPathForItem(at: point).map { [$0] } ?? []\n",
-    "replace": "        if let path = indexPathForItem(at: point) { selectionIndexPaths = [path] }\n",
+    "find": "let selection: Set<IndexPath> = path.map { [$0] } ?? []",
+    "replace": "let selection: Set<IndexPath> = path.map { [$0] } ?? collection.selectionIndexPaths",
     "rule": "Selecting by dragging: in a Space preview a right click on empty space leaves nothing selected for its menu",
     "tests": "RubberBandSelectionTests/inASpacePreviewTheRestOfACellIsEmptySpaceForItsMenuAndADoubleClick"
   },
   {
     "file": "Strata/Previewing/PreviewGridController.swift",
-    "find": "        selectionChanged()\n        return onContextMenu?()\n",
-    "replace": "        return onContextMenu?()\n",
+    "find": "collection.selectionIndexPaths = selection\n        selectionChanged()",
+    "replace": "collection.selectionIndexPaths = selection",
     "rule": "Selecting by dragging: in a Space preview the menu is for what the right click selected, never for what was selected before",
     "tests": "RubberBandSelectionTests/inASpacePreviewTheRestOfACellIsEmptySpaceForItsMenuAndADoubleClick"
   },
@@ -15217,6 +16001,13 @@
   },
   {
     "file": "Strata/Model/DirectoryEnumeration.swift",
+    "find": "entry.matchesForReading(current)",
+    "replace": "current.inode != 0",
+    "rule": "Repeated listing rows hide a replacement at the same path",
+    "tests": "DirectoryListingTests/aRepeatedListingRowIsAcceptedOnceOnlyWhileItStillNamesTheSameFile"
+  },
+  {
+    "file": "Strata/Model/DirectoryEnumeration.swift",
     "find": "            if isCancelled { throw CancellationError() }\n",
     "replace": "",
     "rule": "A cancelled folder listing goes on reading every item",
@@ -15325,7 +16116,7 @@
     "find": "O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC",
     "replace": "O_DIRECTORY | O_CLOEXEC",
     "rule": "Index audit: retirement refuses a redirected state directory",
-    "tests": "IndexSwitchTests/retirementLeavesFilesAloneWhenTheStateDirectoryIsALink"
+    "tests": "IndexSwitchTests/retirementLeavesFilesAloneWhenTheStateDirectoryIsALink|CacheRemovalTests/contentStorageCannotReadWriteOrResetThroughALinkedParent"
   },
   {
     "file": "Strata/Index/IndexDatabaseFiles.swift",
@@ -15400,7 +16191,7 @@
   },
   {
     "file": "Strata/Window/BrowserWindowController+Tabs.swift",
-    "find": "            guard window.makeFirstResponder(nil) else { return false }\n",
+    "find": "window.makeFirstResponder(nil), ",
     "replace": "",
     "rule": "A tab is hidden before its rename ends",
     "tests": "BackgroundTabTests/anInlineRenameCommitsBeforeItsTabIsHidden"
@@ -15435,8 +16226,8 @@
   },
   {
     "file": "Strata/Browser/BrowserViewController.swift",
-    "find": "node(for: $0) != nil }), isOnShow() else { return }",
-    "replace": "node(for: $0) != nil }) else { return }",
+    "find": "node(for: $0) != nil }), isViewLoaded, isOnShow() else { return }",
+    "replace": "node(for: $0) != nil }), isViewLoaded else { return }",
     "rule": "A new item's rename begins in a tab that is not on show",
     "tests": "BackgroundTabTests/aNewFoldersRenameIsCancelledWhenItsListingLandsHidden"
   },
@@ -15583,15 +16374,15 @@
   {
     "file": "Strata/Browser/BrowserViewController+Menus.swift",
     "rule": "Promised files dropped on a folder in Icons, Columns, Gallery or List go into the folder shown instead",
-    "find": "                self?.transfer(files, into: target, move: false)",
-    "replace": "                self?.transfer(files, into: self?.targetDirectory ?? target, move: false)",
+    "find": "transfer(files, into: target, move: false)",
+    "replace": "transfer(files, into: targetDirectory ?? target, move: false)",
     "tests": "TransferContextTests/everyViewDropsPromisedFilesIntoExactlyTheFolderItLandedOn"
   },
   {
     "file": "Strata/Sidebar/SidebarFileDrops.swift",
     "rule": "Promised files dropped in either sidebar mode are moved",
-    "find": "deliver(FileDrop.Transfer(sources: files, target: target, mode: .copy))",
-    "replace": "deliver(FileDrop.Transfer(sources: files, target: target, mode: .move))",
+    "find": "action: .copy, expected: nil",
+    "replace": "action: .move, expected: nil",
     "tests": "TransferContextTests/bothSidebarModesCopyPromisedFilesIntoTheirFolderAndNeverTrashThem"
   },
   {
@@ -15707,18 +16498,18 @@
     "tests": "CloudAvailabilityTests/activeMediaSorting"
   },
   {
-    "file": "Strata/Browser/BrowserViewController+Actions.swift",
-    "find": "        NotificationCenter.default.removeObserver(self, name: .cloudStatusChanged, object: services.cloud)",
-    "replace": "",
-    "rule": "Closed panes never restart media reads on a cloud event",
-    "tests": "CloudAvailabilityTests/activeMediaSorting"
-  },
-  {
     "file": "Strata/Browser/BrowserServices.swift",
     "find": "            itemInfo.invalidate(path: path)",
     "replace": "",
     "rule": "An evicted cloud file loses its offscreen icon details",
     "tests": "CloudAvailabilityTests/removingADownload"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController+Actions.swift",
+    "find": "        NotificationCenter.default.removeObserver(self)",
+    "replace": "",
+    "rule": "Closed panes never restart media reads on a cloud event",
+    "tests": "CloudAvailabilityTests/activeMediaSorting"
   },
   {
     "file": "Strata/Views/GalleryViewController.swift",
@@ -15743,14 +16534,14 @@
   },
   {
     "file": "Strata/Model/ChosenFile.swift",
-    "find": "guard current.identity == item, current.parent.original == parent else",
-    "replace": "guard current.identity == item else",
+    "find": "guard current.identity == identity, current.parent.original == parent else",
+    "replace": "guard current.identity == identity else",
     "rule": "Cloud batches reject a replaced parent even when it contains a hard link to the original file",
     "tests": "CloudFoldersTests/evictionKeeps"
   },
   {
     "file": "Strata/Model/ChosenFile.swift",
-    "find": "guard current.identity == item, current.parent.original == parent else",
+    "find": "guard current.identity == identity, current.parent.original == parent else",
     "replace": "guard current.parent.original == parent else",
     "rule": "Cloud batches cannot adopt another item during a provider callback",
     "tests": "CloudFoldersTests/evictionRechecks"
@@ -15759,12 +16550,12 @@
     "file": "Strata/Model/ChosenFile.swift",
     "edits": [
       {
-        "find": "        fileprivate let item: FileIdentity",
-        "replace": "        fileprivate let item: FileIdentity\n        fileprivate let retained: ChosenFile"
+        "find": "        package let identity: FileIdentity",
+        "replace": "        package let identity: FileIdentity\n        fileprivate var retained: ChosenFile? = nil"
       },
       {
-        "find": "Snapshot(url: url, item: identity, parent: parent.original)",
-        "replace": "Snapshot(url: url, item: identity, retained: self, parent: parent.original)"
+        "find": "Snapshot(url: url, identity: identity, parent: parent.original)",
+        "replace": "Snapshot(url: url, identity: identity, retained: self, parent: parent.original)"
       }
     ],
     "rule": "Cloud batches release parent descriptors between selected items",
@@ -15825,5 +16616,999 @@
     "replace": "",
     "rule": "A folder is not read again once what it holds changes",
     "tests": "ProgressiveCloudTests/aFolderIsReadAgain"
+  },
+  {
+    "file": "Strata/Queue/RemoteChangeJob.swift",
+    "find": "let selected = files.copies.nameSnapshot\n        work = { try await change.perform(files, server, $0, selected) }",
+    "replace": "work = { try await change.perform(files, server, $0, files.copies.nameSnapshot) }",
+    "rule": "Queued server commands: a queued rename adopts the next listing",
+    "tests": "ServerSpellingTests/aQueuedRename"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "let output = try target(folder, selected: selected?.names)",
+    "replace": "let output = try target(folder)",
+    "rule": "Queued server commands: an upload switches to a different destination folder",
+    "tests": "ServerSpellingTests/aQueuedUpload"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "let input = copies.contains(url) ? try target(url, selected: selected?.names) : nil",
+    "replace": "let input = copies.contains(url) ? try target(url) : nil",
+    "rule": "Queued server commands: a relay reads a replacement source",
+    "tests": "ServerSpellingTests/aQueuedUpload|ServerSpellingTests/mixedUploads"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "if let input, let selected, selected.servers[input.server.id] != input.server { throw CancellationError() }",
+    "replace": "",
+    "rule": "Queued server commands: a mixed batch starts after a source connection was edited",
+    "tests": "ServerSpellingTests/mixedUploads"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "guard url.isFileURL else { throw POSIXError(.EINVAL) }",
+    "replace": "",
+    "rule": "Queued server commands: a web address becomes a local source after another item was sent",
+    "tests": "ServerSpellingTests/mixedUploads"
+  },
+  {
+    "file": "Strata/Queue/RemoteJobs.swift",
+    "find": "task = Task { [queue] in\n            defer { withExtendedLifetime(queue) {} }\n            do {",
+    "replace": "task = Task { [weak queue] in\n            defer { withExtendedLifetime(queue) {} }\n            do {",
+    "rule": "Queued server commands: a running upload loses its queue",
+    "tests": "ServerSpellingTests/anUploadKeepsItsQueue"
+  },
+  {
+    "file": "Strata/Queue/RemoteJobs.swift",
+    "find": "if ticket == nil {\n            onChange = nil\n            onFinish = nil\n        }",
+    "replace": "",
+    "rule": "Queued server commands: a finished upload keeps its completion callbacks",
+    "tests": "ServerSpellingTests/anUploadKeepsItsQueue"
+  },
+  {
+    "file": "Strata/Queue/RemoteJobs.swift",
+    "find": "replacing = ticket.replacements",
+    "replace": "replacing = []",
+    "rule": "Queued server commands: a restored replacement loses the name that was approved",
+    "tests": "ServerSpellingTests/aResumedReplacement"
+  },
+  {
+    "file": "Strata/Queue/UploadTickets.swift",
+    "find": "guard destination == local else { throw S3Error.changed }\n        return destination",
+    "replace": "return local",
+    "rule": "Queued server commands: a resume silently uses the local spelling instead of its original key",
+    "tests": "ServerSpellingTests/aResumedReplacement|UploadQueueRecoveryTests/anOlderTicket"
+  },
+  {
+    "file": "Strata/Queue/UploadTickets.swift",
+    "find": "RemotePath.checkedComponents(path)?.last != ticket.source.lastPathComponent",
+    "replace": "RemotePath.name(path) != ticket.source.lastPathComponent",
+    "rule": "Queued server commands: a malformed saved key is admitted to the queue",
+    "tests": "UploadQueueRecoveryTests/anOlderTicket"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "let savedFolder = savedPath.map(RemotePath.parent)",
+    "replace": "let savedFolder: String? = nil",
+    "rule": "Queued server commands: resuming before the first listing loses the saved folder",
+    "tests": "ServerSpellingTests/aResumedReplacement"
+  },
+  {
+    "file": "Strata/Browser/ServerCommands.swift",
+    "find": "let answer = self?.decisions.removeValue(forKey: id)",
+    "replace": "let answer = self?.decisions[id]",
+    "rule": "Queued server commands: a sheet can submit twice or after dismissal",
+    "tests": "RemoteChangeTests/aDismissedServerDelete|RemoteChangeTests/aReplacementBelongs"
+  },
+  {
+    "file": "Strata/Browser/ServerCommands.swift",
+    "find": "for check in checks { check.cancel() }",
+    "replace": "_ = checks",
+    "rule": "Queued server commands: closing a pane leaves its upload check running",
+    "tests": "RemoteChangeTests/closingAPaneCancels"
+  },
+  {
+    "file": "Strata/Browser/ServerCommands.swift",
+    "find": "copies: services.copies, selected: selected)",
+    "replace": "copies: services.copies, selected: services.remote.uploadSelection)",
+    "rule": "Queued server commands: the prompt forgets which destination was selected",
+    "tests": "RemoteChangeTests/aReplacementBelongs"
+  },
+  {
+    "file": "Strata/Window/RemoteEditWindows.swift",
+    "find": "let key = Key(server: server, path: FilePathKey(path))",
+    "replace": "let key = Key(server: server, path: FilePathKey(path.decomposedStringWithCanonicalMapping))",
+    "rule": "Queued server commands: a second server name reopens the other draft",
+    "tests": "RemoteEnvironmentTests/remoteEditorsReopen"
+  },
+  {
+    "file": "Strata/Window/RemoteEditWindows.swift",
+    "find": "guard windows[key] === panel else { return nil }\n        guard origin(), windows[key] === panel else { panel.close(); return nil }",
+    "replace": "",
+    "rule": "Queued server commands: a closed draft starts a checkout after presentation",
+    "tests": "RemoteEnvironmentTests/closingAnEditor"
+  },
+  {
+    "file": "Strata/Remote/RemoteSpellings.swift",
+    "find": "guard !folders.isEmpty || composeUnknown else { return path }",
+    "replace": "guard path.utf8.contains(where: { $0 >= 0x80 }) else { return path }",
+    "rule": "Server accents: a file URL that becomes ASCII selects a different server item",
+    "tests": "ServerSpellingTests/anASCIIPathCanRepresentADifferentServerName"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "let path = copies.serverPath(of: url, top: top),\n              !closing.contains(server.id) else { throw RemoteError.unknownServer }",
+    "replace": "let path = RemoteCopies.remotePath(of: url, top: top),\n              !closing.contains(server.id) else { throw RemoteError.unknownServer }",
+    "rule": "Server accents: a change names an item as its URL spells it, not as the server does",
+    "tests": "RemoteFilesTests/accentedNames|RemoteFilesTests/ofTwoNames"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "return (approved, true)",
+    "replace": "return (requested, true)",
+    "rule": "Server accents: an upload lands beside the item it should replace",
+    "tests": "RemoteFilesTests/accentedNames"
+  },
+  {
+    "file": "Strata/Containers/CopyWriter.swift",
+    "find": "!stored.utf8.elementsEqual(name.utf8)",
+    "replace": "stored != name",
+    "rule": "Server accents: the copy keeps the spelling of an item that's gone",
+    "tests": "ServerSpellingTests/aDifferentSpelling|ServerSpellingTests/aReplacedFolder"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "else { return (requested, false) }",
+    "replace": "else { return (copies.nameSnapshot.resolve(requested.lowercased(), under: top), true) }",
+    "rule": "Server accents: an upload replaces an item whose name differs in case",
+    "tests": "RemoteFilesTests/uploadingANameThat"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "if let confirmedPaths, !confirmedPaths.elementsEqual(removals, by: { $0 == FilePathKey($1.1.path) }) {",
+    "replace": "if let confirmedPaths, confirmedPaths.count != removals.count {",
+    "rule": "Server accents: a stale Delete switches to a differently spelled item",
+    "tests": "ServerSpellingTests/deletionCannotSwitch"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "guard copies.nameSnapshot.resolve(approved, under: top).utf8.elementsEqual(approved.utf8) else { throw CancellationError() }",
+    "replace": "",
+    "rule": "Server accents: replacement follows an obsolete confirmation",
+    "tests": "ServerSpellingTests/anUploadDecision"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "guard names.insert(name).inserted else { throw RemoteError.exists(name) }",
+    "replace": "names.insert(name)",
+    "rule": "Server accents: two uploads can replace each other",
+    "tests": "ServerSpellingTests/anUploadDecision"
+  },
+  {
+    "file": "Strata/Remote/RemoteSession.swift",
+    "find": "if !mayReplace {\n                    try client.rename(temp, to: path)",
+    "replace": "if !mayReplace {\n                    try client.replace(path, with: temp)",
+    "rule": "Server accents: a new upload silently replaces a late file",
+    "tests": "RemoteFilesTests/anUnapprovedUpload"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "case .folder where mayReplace: break\n            case .folder: throw RemoteError.exists(RemotePath.name(path))",
+    "replace": "case .folder: break",
+    "rule": "Server accents: a new upload silently merges into a late directory",
+    "tests": "RemoteFilesTests/anUnapprovedUpload"
+  },
+  {
+    "file": "Strata/Connections/SFTPClient.swift",
+    "find": "if created { try? removeFile(path) }",
+    "replace": "try? removeFile(path)",
+    "rule": "Server accents: a refused staging name is removed despite never being created",
+    "tests": "RemoteFilesTests/anExclusiveUpload"
+  },
+  {
+    "file": "Strata/Connections/SFTPClient.swift",
+    "find": "if created { try? removeFile(path) }",
+    "replace": "_ = created",
+    "rule": "Server accents: a stopped upload leaves incomplete contents on the server",
+    "tests": "RemoteFilesTests/anExclusiveUpload"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "for entry in listing.visible where entry.kind == .file {\n            modes[folder.appending(path: entry.name).path] = entry.mode",
+    "replace": "for entry in listing.visible where entry.kind == .file {\n            modes[folder.appending(path: entry.name).path] = 0o700",
+    "rule": "Server accents: a visible file inherits an executable mode",
+    "tests": "ServerSpellingTests/aHiddenSpelling"
+  },
+  {
+    "file": "Strata/Remote/RemoteRelay.swift",
+    "find": "$0.name.utf8.elementsEqual(name.utf8)",
+    "replace": "$0.name == name",
+    "rule": "Server accents: a relay reads the hidden sibling’s metadata",
+    "tests": "ServerSpellingTests/aRelayReads"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "relay.copy(input.path, to: item.destination, replacing: item.mayReplace",
+    "replace": "relay.copy(input.path, to: RemotePath.join(output.path, RemotePath.name(input.path)), replacing: item.mayReplace",
+    "rule": "Server accents: a relay publishes under the source spelling on the other server",
+    "tests": "ServerSpellingTests/aRelayReads"
+  },
+  {
+    "file": "Strata/Remote/RemoteSpellings.swift",
+    "find": "let name = folders[local]?[part] ?? (composeUnknown ? part.precomposedStringWithCanonicalMapping : part)",
+    "replace": "let name = composeUnknown ? part.precomposedStringWithCanonicalMapping : (folders[local]?[part] ?? part)",
+    "rule": "Server accents: a missing folder redirects the lookup through a known namesake",
+    "tests": "ServerSpellingTests/aKnownParent|ServerSpellingTests/aListedFolder"
+  },
+  {
+    "file": "Strata/Remote/RemoteBrowsing.swift",
+    "find": "let found = try await resolve(folder, start)",
+    "replace": "let found = try await resolve(folder, nil)",
+    "rule": "Server accents: a saved starting folder opens its namesake",
+    "tests": "ServerSpellingTests/theStartingPath"
+  },
+  {
+    "file": "Strata/Remote/RemoteCopyStore.swift",
+    "find": "spellings.forget(under: top(of: id))",
+    "replace": "",
+    "rule": "Server accents: removing a copy leaves names attached to its replacement",
+    "tests": "ServerSpellingTests/spellingsBelong"
+  },
+  {
+    "file": "Strata/Remote/RemoteCopyStore.swift",
+    "find": "let path = serverPath(of: url, top: top) else { return nil }",
+    "replace": "let path = RemoteCopies.remotePath(of: url, top: top) else { return nil }",
+    "rule": "Server accents: Copy Path changes the displayed server name after a fetch",
+    "tests": "ServerSpellingTests/fetchingPreserves"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "previews.supersede(folder.path)",
+    "replace": "",
+    "rule": "Server accents: a late preview replaces the new listing",
+    "tests": "ServerSpellingTests/aLatePreview"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "let key = top.path + path",
+    "replace": "let key = url.path",
+    "rule": "Server accents: an old download serves a different item at the same local URL",
+    "tests": "ServerSpellingTests/anOldDownload"
+  },
+  {
+    "file": "Strata/Support/PathSpelling.swift",
+    "find": "for component in scalars.split(separator: \"/\") {",
+    "replace": "for component in path.split(separator: \"/\") {",
+    "rule": "Leading marks: a path component absorbs its separator",
+    "tests": "PathSpellingTests/entrySnapshotsKeep|RemoteFilesTests/accentedNames"
+  },
+  {
+    "file": "Strata/Support/FilePathKey.swift",
+    "find": "return String(path.unicodeScalars.prefix { $0 != \"/\" })",
+    "replace": "return String(path.prefix { $0 != \"/\" })",
+    "rule": "Leading marks: a server ID absorbs a filename starting with a combining mark",
+    "tests": "RemoteFilesTests/accentedNames"
+  },
+  {
+    "file": "Strata/Containers/ContainerCopies.swift",
+    "find": "!name.utf8.contains(UInt8(ascii: \"/\"))",
+    "replace": "!name.contains(\"/\")",
+    "rule": "Leading marks: a folder operation accepts two components as one name",
+    "tests": "ServerSpellingTests/aSingleServerName|ContainerTests/linksAlways"
+  },
+  {
+    "file": "Strata/Remote/RemoteSession.swift",
+    "find": "scalars[..<end].lastIndex(of: \"/\")",
+    "replace": "path.lastIndex(of: \"/\")",
+    "rule": "Leading marks: a nested selection sends a second delete for the child",
+    "tests": "ServerSpellingTests/aLeadingCombiningMark"
+  },
+  {
+    "file": "Strata/Remote/RemoteSession.swift",
+    "find": "path.unicodeScalars.split(separator: \"/\").last",
+    "replace": "path.split(separator: \"/\").last",
+    "rule": "Leading marks: a move includes the parent in the destination name",
+    "tests": "RemoteFilesTests/accentedNames"
+  },
+  {
+    "file": "Strata/Remote/RemoteSpellings.swift",
+    "find": "if listing.removedFolders.contains(first) { folders[key] = nil }",
+    "replace": "_ = first",
+    "rule": "Leading marks: a removed folder leaves its child spellings in the copy",
+    "tests": "ServerSpellingTests/aRemovedFolderForgets"
+  },
+  {
+    "file": "Strata/Connections/CopyFetches.swift",
+    "find": "FilePathKey(path).contains(FilePathKey(key))",
+    "replace": "key == path || key.hasPrefix(path == \"/\" ? \"/\" : path + \"/\")",
+    "rule": "Leading marks: disconnect overlooks a child download",
+    "tests": "CopyFetchesTests/teardownSelectsOnly"
+  },
+  {
+    "file": "Strata/Connections/CopyListings.swift",
+    "find": "FilePathKey(path).contains(FilePathKey(key))",
+    "replace": "key == path || key.hasPrefix(path == \"/\" ? \"/\" : path + \"/\")",
+    "rule": "Leading marks: reload misses a listing under a folder",
+    "tests": "CopyListingsTests/invalidationIncludesDescendants"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "guard !FilePathKey(path).contains(FilePathKey(destination)) else { return false }",
+    "replace": "guard destination != path, !destination.hasPrefix(path + \"/\") else { return false }",
+    "rule": "Leading marks: a folder move accepts its own child as the destination",
+    "tests": "ServerSpellingTests/aLeadingCombiningMark"
+  },
+  {
+    "file": "Strata/Containers/ContainerCopies.swift",
+    "find": "relative.unicodeScalars.split(separator: \"/\").map(String.init)",
+    "replace": "relative.split(separator: \"/\").map(String.init)",
+    "rule": "Leading marks: a folder inside a container is removed as a whole copy",
+    "tests": "CacheRemovalTests/aContainersOwnFilesAreNeverRemovedAsAFolder"
+  },
+  {
+    "file": "Strata/Remote/RemoteCopyStore.swift",
+    "find": "guard url.isFileURL, let id = FilePathKey(url).firstComponent",
+    "replace": "guard let id = FilePathKey(url).firstComponent",
+    "rule": "Copy URL ownership: a web address belongs to a saved server by its path alone",
+    "tests": "RemoteCopyOwnershipTests/batchWritesValidateEverySourceOwnerBeforeChangingAnything"
+  },
+  {
+    "file": "Strata/Connections/CopyPath.swift",
+    "find": "guard url.isFileURL, top.isFileURL else { return nil }",
+    "replace": "guard top.isFileURL else { return nil }",
+    "rule": "Copy URL ownership: an unrelated URL becomes a provider path",
+    "tests": "RemoteCopyOwnershipTests/batchWritesValidateEverySourceOwnerBeforeChangingAnything"
+  },
+  {
+    "file": "Strata/Containers/ContainerCopies.swift",
+    "find": "guard let parts = components(folder), (1...3).contains(parts.count) else { return }",
+    "replace": "guard let parts = components(folder), (1...4).contains(parts.count) else { return }",
+    "rule": "Leading marks: a Compose container loses an inner folder during cleanup",
+    "tests": "CacheRemovalTests/aContainersOwnFilesAreNeverRemovedAsAFolder"
+  },
+  {
+    "file": "Strata/Remote/CopyProviders.swift",
+    "find": "    package func containsListedItem(_ entry: FileEntry) -> Bool {\n        entry.url.isFileURL && files.copies.contains(path: entry.locationKey)",
+    "replace": "    package func containsListedItem(_ entry: FileEntry) -> Bool {\n        files.copies.contains(path: entry.locationKey)",
+    "rule": "Copy URL ownership: a listing classifies a web address as a server copy",
+    "tests": "RemoteCopyOwnershipTests/listedAndDirectLookupsAgree"
+  },
+  {
+    "file": "Strata/Remote/CopyProviders.swift",
+    "find": "    func containsListedItem(_ entry: FileEntry) -> Bool {\n        entry.url.isFileURL && files.copies.contains(path: entry.locationKey)",
+    "replace": "    func containsListedItem(_ entry: FileEntry) -> Bool {\n        files.copies.contains(path: entry.locationKey)",
+    "rule": "Copy URL ownership: a listing classifies a web address as a container copy",
+    "tests": "RemoteCopyOwnershipTests/listedAndDirectLookupsAgree"
+  },
+  {
+    "file": "Strata/Remote/RemoteSession.swift",
+    "find": "String(path.unicodeScalars.drop { $0 == \"/\" })",
+    "replace": "String(path.drop { $0 == \"/\" })",
+    "rule": "Exact remote names: a delete keeps the separator as part of the key",
+    "tests": "S3Tests/deletingAnObjectWithALeading"
+  },
+  {
+    "file": "Strata/Remote/ObjectBucketClient.swift",
+    "find": "return Substring(key.utf8.dropFirst(prefix.utf8.count))",
+    "replace": "return key.dropFirst(prefix.count)",
+    "rule": "Exact remote names: a move shortens the first name after a delimiter",
+    "tests": "S3Tests/renamingAFolderKeeps|S3Tests/deletingAFolderChecks"
+  },
+  {
+    "file": "Strata/Remote/ObjectBucketClient.swift",
+    "find": "case .children, .descendants: key.utf8.starts(with: prefix.utf8)",
+    "replace": "case .children, .descendants: key.hasPrefix(prefix)",
+    "rule": "Exact remote names: a folder matches a sibling instead of its own child",
+    "tests": "S3Tests/deletingAFolderChecks|S3Tests/renamingAFolderKeeps|S3Tests/azureChecksListing|S3Tests/googleChecksListing"
+  },
+  {
+    "file": "Strata/Remote/ObjectBucketClient.swift",
+    "find": "case .versions: key.utf8.elementsEqual(prefix.utf8)",
+    "replace": "case .versions: key == prefix",
+    "rule": "Exact remote names: a revision listing includes the neighboring key",
+    "tests": "S3Tests/restoringAnObjectRejects|S3Tests/azureChecksListing|S3Tests/googleChecksListing"
+  },
+  {
+    "file": "Strata/Remote/ObjectVersions.swift",
+    "find": "lhs.key.utf8.elementsEqual(rhs.key.utf8)",
+    "replace": "lhs.key == rhs.key",
+    "rule": "Exact remote names: a revision can overwrite a different object",
+    "tests": "S3Tests/restoringAnObjectRejects"
+  },
+  {
+    "file": "Strata/Remote/GoogleStorageClient.swift",
+    "find": "object.name.utf8.elementsEqual(key.utf8)",
+    "replace": "object.name == key",
+    "rule": "Exact remote names: metadata from a neighboring object permits an upload",
+    "tests": "S3Tests/googleChecksListing"
+  },
+  {
+    "file": "Strata/Remote/GoogleStorageClient.swift",
+    "find": "result.resource?.name.utf8.elementsEqual(destination.utf8) == true",
+    "replace": "result.resource?.name == destination",
+    "rule": "Exact remote names: a different copy result releases the original for deletion",
+    "tests": "S3Tests/googleWillNotRelease"
+  },
+  {
+    "file": "Strata/Remote/RemoteSession.swift",
+    "find": "scalars.dropFirst().split(separator: \"/\", omittingEmptySubsequences: false).map(String.init)",
+    "replace": "path.dropFirst().split(separator: \"/\", omittingEmptySubsequences: false).map(String.init)",
+    "rule": "Exact remote names: a bucket or FTP folder absorbs a leading mark",
+    "tests": "S3Tests/accountMutationsAddress|FTPPublishingTests/aLeadingMark"
+  },
+  {
+    "file": "Strata/Remote/FTPPublishing.swift",
+    "find": "$0.name.utf8.elementsEqual(component.utf8)",
+    "replace": "$0.name == component",
+    "rule": "Exact remote names: a different FTP spelling authorizes a deletion",
+    "tests": "FTPPublishingTests/aDifferentFTP"
+  },
+  {
+    "file": "Strata/Remote/FTPListing.swift",
+    "find": "names.insert(FilePathKey(name)).inserted",
+    "replace": "names.insert(FilePathKey(name.precomposedStringWithCanonicalMapping)).inserted",
+    "rule": "Exact remote names: FTP treats a neighboring entry as a duplicate",
+    "tests": "FTPTests/aListingKeepsBothFTP"
+  },
+  {
+    "file": "Strata/Remote/FTPListing.swift",
+    "find": "let name = String(bytes: bytes[bytes.index(after: space)...], encoding: .utf8)",
+    "replace": "let name = String(bytes: bytes[bytes.index(after: space)...], encoding: .utf8)?.trimmingCharacters(in: .nonBaseCharacters)",
+    "rule": "Exact remote names: an FTP listing drops a leading mark from the filename",
+    "tests": "FTPPublishingTests/aLeadingMark|FTPTests/aListingKeepsBothFTP"
+  },
+  {
+    "file": "Strata/Connections/RemoteServer.swift",
+    "find": "return FilePathKey(from).contains(FilePathKey(to))",
+    "replace": "return to == from || to.hasPrefix(from + \"/\")",
+    "rule": "Exact remote names: a relay accepts a child in another view of the same bucket",
+    "tests": "ObjectAccountBrowserTests/mixedScopeRelay"
+  },
+  {
+    "file": "Strata/Connections/RemoteServer.swift",
+    "find": "!reachesSomewhereElse(than: other) && FilePathKey(source).contains(FilePathKey(destination))",
+    "replace": "!reachesSomewhereElse(than: other) && (destination == source || destination.hasPrefix(source + \"/\"))",
+    "rule": "Exact remote names: a relay copies into a child of its own source",
+    "tests": "RemoteRelayTests/aRelayRefuses"
+  },
+  {
+    "file": "Strata/Connections/RemoteServer.swift",
+    "find": "$0.path.map(FilePathKey.init) == path.map(FilePathKey.init)",
+    "replace": "$0.path == path",
+    "rule": "Exact remote names: a new connection selects a differently spelled saved folder",
+    "tests": "ConnectionProfileTests/anotherSpelling"
+  },
+  {
+    "file": "Strata/Connections/RemoteServer.swift",
+    "find": "return scalars.split(separator: \"/\").allSatisfy {",
+    "replace": "return path.split(separator: \"/\").allSatisfy {",
+    "rule": "Exact remote names: a start folder hides a parent component before a leading mark",
+    "tests": "ConnectionProfileTests/aStartFolder"
+  },
+  {
+    "file": "Strata/Remote/RemoteCopyStore.swift",
+    "find": "S3Signer.encode(String(path.unicodeScalars.dropFirst()), keepSlash: true)",
+    "replace": "S3Signer.encode(String(path.dropFirst()), keepSlash: true)",
+    "rule": "Exact remote names: the copied address drops a leading mark",
+    "tests": "ObjectAccountBrowserTests/copyingAnObjectAddress"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "guard copies.matches(url, path: path, top: top) else { throw CancellationError() }",
+    "replace": "",
+    "rule": "Exact remote names: a pending write ignores a different name assigned during connection",
+    "tests": "ServerSpellingTests/aDifferentSpellingWhileConnecting|SFTPPublishTests/aDifferentSpellingCannot"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "if item.mayReplace { try verifySpelling(item.destination, under: plan.output.top) }",
+    "replace": "",
+    "rule": "Exact remote names: a transfer skips the last check of an approved replacement",
+    "tests": "ServerSpellingTests/aDifferentSpellingWhileConnecting"
+  },
+  {
+    "file": "Strata/Remote/RemoteFiles.swift",
+    "find": "path.utf8.elementsEqual(plan.root.utf8)",
+    "replace": "path == plan.root",
+    "rule": "Exact remote names: a preview publishes into the other spelling of the target directory",
+    "tests": "SFTPPublishTests/aDifferentSpellingCannot"
+  },
+  {
+    "file": "Strata/Index/ContentIndexDatabase.swift",
+    "find": "try files.remove(format: .database)",
+    "replace": "try? files.remove(format: .database)",
+    "rule": "Semantic reset reports a directory in place of its database",
+    "tests": "CacheRemovalTests/contentResetDoesNotRecursivelyRemoveADirectoryInPlaceOfTheIndex"
+  },
+  {
+    "file": "Strata/Index/ContentIndexDatabase.swift",
+    "find": "guard .database(header.revision) == expected else { throw Failure.changed }",
+    "replace": "// Accept a stale writer.",
+    "rule": "Semantic checkpoints reject another writer after a deletion",
+    "tests": "SemanticCheckpointTests/aStaleWriterCannotUndoAnotherWritersDeletion"
+  },
+  {
+    "file": "Strata/Index/ContentIndexDatabase.swift",
+    "find": "guard expected == existing else { throw Failure.changed }",
+    "replace": "// Import a replaced snapshot.",
+    "rule": "Semantic import leaves a replaced snapshot alone",
+    "tests": "ContentIndexDatabaseTests/interruptedImportAndAReplacedSnapshotNeverPublishPartialOrStaleRows"
+  },
+  {
+    "file": "Strata/AI/SemanticIndex.swift",
+    "find": "            guard current() else { return }\n            if let record,",
+    "replace": "            if let record,",
+    "rule": "Semantic reset and forget invalidate a pending document",
+    "tests": "EmbedderCancellationTests/aLateDocumentCannotUndoResetOrForget"
+  },
+  {
+    "file": "Strata/AI/SemanticCheckpoint.swift",
+    "find": "Set(deletions.prefix(Self.maximumDocumentsPerBatch))",
+    "replace": "Set(deletions.prefix(pending.isEmpty ? Self.maximumDocumentsPerBatch : 0))",
+    "rule": "Semantic checkpoints respect the document limit after an interruption",
+    "tests": "SemanticCheckpointTests/aFullIndexAlwaysHasRoomForTheNextBatchAfterAnInterruption"
+  },
+  {
+    "file": "Strata/AI/SemanticIndex.swift",
+    "find": "        if checkpoint, generation == started { await save() }",
+    "replace": "        // Leave the targeted update in memory.",
+    "rule": "Semantic operation results persist with their owner",
+    "tests": "FileCommandOwnershipTests/operationResultRefreshUsesItsOwningPreferences"
+  },
+  {
+    "file": "Strata/AI/SemanticCheckpoint.swift",
+    "find": "if ids[path] != nil { deletions.insert(path) }",
+    "replace": "if ids[path] != nil || isImporting { deletions.insert(path) }",
+    "rule": "Semantic import never tries to delete a row for a transient document",
+    "tests": "SemanticCheckpointTests/forgettingATransientDocumentDuringImportCannotBlockTheNextSave"
+  },
+  {
+    "file": "Strata/Index/ContentIndexDatabase.swift",
+    "find": "try files.sweepStaleTemporaries()",
+    "replace": "// Keep interrupted content imports.",
+    "rule": "Semantic startup removes only abandoned content database builds",
+    "tests": "ContentIndexDatabaseTests/reopeningSweepsOnlyAbandonedPrivateContentDatabases"
+  },
+  {
+    "file": "Strata/Index/ContentIndexDatabase.swift",
+    "find": "if creating { try checkSource(files, replacing: expected) }",
+    "replace": "// Publish even if another copy saved a new snapshot during import.",
+    "rule": "Semantic import checks the old snapshot again before publishing",
+    "tests": "ContentIndexDatabaseTests/interruptedImportAndAReplacedSnapshotNeverPublishPartialOrStaleRows"
+  },
+  {
+    "file": "Strata/Views/FileDragOffer.swift",
+    "find": "mask = command ? allowed.mask : native.intersection(allowed.mask)",
+    "replace": "mask = native",
+    "rule": "Command drag: the Strata view the files come from is never asked",
+    "tests": "DropTests/commandMovesAcross|BrowserCopyProviderTests/everyFileView"
+  },
+  {
+    "file": "Strata/Views/FileDrop.swift",
+    "find": "mask.contains(.move) && !modifiers.contains(.option)",
+    "replace": "!mask.isDisjoint(with: [.move, .generic]) && !modifiers.contains(.option)",
+    "rule": "Command drag: a generic offer alone lets files be moved",
+    "tests": "DropTests/commandMovesNothing"
+  },
+  {
+    "file": "Strata/Views/FileDragOffer.swift",
+    "find": "mask = restricted ? operations.intersection(.copy) : operations",
+    "replace": "mask = operations",
+    "rule": "Command drag: the limits of servers and other copies are left out of the view’s answer",
+    "tests": "BrowserCopyProviderTests/everyFileView"
+  },
+  {
+    "file": "Strata/Views/FileDragOffer.swift",
+    "find": "keys.intersection([.command, .option, .control]) == .command",
+    "replace": "keys.contains(.command)",
+    "rule": "Command drag: Control held as well still moves",
+    "tests": "BrowserCopyProviderTests/everyFileView"
+  },
+  {
+    "file": "Strata/Views/FileDragOffer.swift",
+    "find": "mask = command ? native.subtracting(.move) : native",
+    "replace": "mask = command ? FileDrop.sourceOperations(local: true) : native",
+    "rule": "Command drag: files from another app, the app icon or an archive preview are moved",
+    "tests": "DropTests/commandMovesNothing"
+  },
+  {
+    "file": "Strata/Sidebar/FolderTreeController.swift",
+    "find": "SidebarOutlineView(draggedCopies: services.copies)",
+    "replace": "SidebarOutlineView()",
+    "rule": "Command drag: a folder dragged out of the folder tree is copied or refused",
+    "tests": "BrowserCopyProviderTests/everyFileView"
+  },
+  {
+    "file": "Strata/Sidebar/SidebarViewController.swift",
+    "find": "guard let draggedCopies else { return FileDragPermissions([]) }",
+    "replace": "guard let draggedCopies else { return FileDragPermissions(.move) }",
+    "rule": "Command drag: Places offers files to move",
+    "tests": "DropTests/commandMovesNothing"
+  },
+  {
+    "file": "Strata/Views/FileDrop.swift",
+    "find": "        if Self.asksForAlias(modifiers) { return alias(using: disk) }\n",
+    "replace": "",
+    "rule": "Alias drop: Command and Option fall back to a copy",
+    "tests": "DropTests/commandAndOptionMake|DropTests/commandMovesAcross"
+  },
+  {
+    "file": "Strata/Views/FileDrop.swift",
+    "find": "return Self.asksForAlias(modifiers) ? [] : serverOperation()",
+    "replace": "return serverOperation()",
+    "rule": "Alias drop: Command and Option upload to a server",
+    "tests": "DropTests/noAliasGoesInto"
+  },
+  {
+    "file": "Strata/Views/DragFacts.swift",
+    "find": "if !held, let displayed { return displayed }",
+    "replace": "",
+    "rule": "Drop keys: a key that goes up before the drop is taken turns an alias or a copy into a move",
+    "tests": "DropTests/aDropDoesWhatThePointerShowed"
+  },
+  {
+    "file": "Strata/Views/DragFacts.swift",
+    "find": "if !held, let displayed { return displayed }",
+    "replace": "if let displayed { return displayed }",
+    "rule": "Drop keys: a key pressed during the drag changes nothing",
+    "tests": "DropTests/aDropDoesWhatThePointerShowed"
+  },
+  {
+    "file": "Strata/Views/FileDrop.swift",
+    "find": "        guard !urls.contains(where: { ReadOnlyCopies.contains($0, copies: copies) }) else { return [] }\n",
+    "replace": "",
+    "rule": "Alias drop: an item of a temporary copy becomes an original",
+    "tests": "DropTests/noAliasGoesInto"
+  },
+  {
+    "file": "Strata/Views/FileDrop.swift",
+    "find": "!mask.isDisjoint(with: [.generic, .link]), ",
+    "replace": "",
+    "rule": "Alias drop: a source that offers nothing is dropped anyway",
+    "tests": "DropTests/commandAndOptionMake|DropTests/commandMovesAcross"
+  },
+  {
+    "file": "Strata/Views/FileDrop.swift",
+    "find": "case .link: .alias",
+    "replace": "case .link: .copy",
+    "rule": "Alias drop: an accepted alias is carried out as a copy",
+    "tests": "TransferContextTests/commandOptionDrop"
+  },
+  {
+    "file": "Strata/Views/FileDrop+Promises.swift",
+    "find": "        guard !asksForAlias(offer.modifiers) else { return [] }\n",
+    "replace": "",
+    "rule": "Alias drop: a promised file is offered as a copy",
+    "tests": "DropTests/promisedFilesNeverBecome"
+  },
+  {
+    "file": "Strata/Views/FileDrop+Promises.swift",
+    "find": "!promisedOperation(into: target, offer: DragFacts.of(info).offer(for: info), copies: copies).isEmpty,",
+    "replace": "!promisedOperation(into: target, mask: info.draggingSourceOperationMask, copies: copies).isEmpty,",
+    "rule": "Alias drop: a promised file is copied on release",
+    "tests": "DropTests/promisedFilesNeverBecome"
+  },
+  {
+    "file": "Strata/Browser/BrowserViewController+Menus.swift",
+    "find": "case .alias: localCommands.makeAliases(of: drop.sources, in: drop.target, expected: drop.expected)",
+    "replace": "case .alias: transfer(drop.sources, into: drop.target, move: false)",
+    "rule": "Alias drop: a pane copies instead",
+    "tests": "TransferContextTests/commandOptionDrop"
+  },
+  {
+    "file": "Strata/Sidebar/SidebarFileDrops.swift",
+    "find": "try await files.makeAliases(",
+    "replace": "try await FileCommands(transfers: .shared).makeAliases(",
+    "rule": "Alias drop: a sidebar uses the global History",
+    "tests": "TransferContextTests/bothSidebarModesMakeAliases"
+  },
+  {
+    "file": "Strata/Transfers/AliasDestination.swift",
+    "find": "try ExclusiveRename.move(staged, in: staging, to: candidate, in: parent, expected: identity)",
+    "replace": "guard renameat(staging, staged, parent, candidate) == 0 else { throw AliasDestination.error() }",
+    "rule": "Alias drop: an alias is written over the file that has its name",
+    "tests": "AliasDropTests/anAliasIsNamed"
+  },
+  {
+    "file": "Strata/Transfers/AliasMaker.swift",
+    "find": "                    made.append(alias)\n                    TransferEngine.hooks.afterLanding?(alias.url)",
+    "replace": "                    TransferEngine.hooks.afterLanding?(alias.url)\n                    made.append(Made(url: alias.url, identity: FileIdentity.read(alias.url.path) ?? alias.identity))",
+    "rule": "Alias drop: a replacement that arrives first is taken for the alias",
+    "tests": "TransferTests/aliasesKeepTheIdentity"
+  },
+  {
+    "file": "Strata/Transfers/AliasMaker.swift",
+    "find": "let plans = try items.map { try Plan(for: $0, in: destination.resolved.path, copies: copies, expected: expected) }",
+    "replace": "let plans = items.compactMap { try? Plan(for: $0, in: destination.resolved.path, copies: copies, expected: expected) }",
+    "rule": "Alias drop: a missing item no longer refuses the whole drop",
+    "tests": "AliasDropTests/aMissingItem"
+  },
+  {
+    "file": "Strata/Transfers/AliasMaker.swift",
+    "find": "!ReadOnlyCopies.contains(item, copies: copies), !ReadOnlyCopies.contains(resolved, copies: copies)",
+    "replace": "true",
+    "rule": "Alias drop: the command makes aliases of and inside temporary copies",
+    "tests": "AliasDropTests/aMissingItem|AliasDropTests/aliasCreationChecks"
+  },
+  {
+    "file": "Strata/Transfers/AliasDestination.swift",
+    "find": "try scratch.verify(in: parent, named: name)",
+    "replace": "",
+    "rule": "Alias drop: an alias is written in whatever took the working folder’s name",
+    "tests": "TransferTests/aReplacedWorkingFolder"
+  },
+  {
+    "file": "Strata/Transfers/AliasDestination.swift",
+    "find": "defer { scratch.withDescriptor { ChosenFile.removeCreatedEntry($0, named: name, in: parent) } }",
+    "replace": "defer { unlinkat(parent, name, AT_REMOVEDIR) }",
+    "rule": "Alias drop: cleaning up removes whatever took the working folder’s name",
+    "tests": "TransferTests/aReplacedWorkingFolder"
+  },
+  {
+    "file": "Strata/Transfers/AliasDestination.swift",
+    "find": "defer { scratch.withDescriptor { ChosenFile.removeCreatedEntry($0, named: name, in: parent) } }",
+    "replace": "",
+    "rule": "Alias drop: the working folder stays behind",
+    "tests": "AliasDropTests/anAliasIsNamed"
+  },
+  {
+    "file": "Strata/Transfers/AliasMaker.swift",
+    "find": "let besideOriginal = parent == destination",
+    "replace": "let besideOriginal = false",
+    "rule": "Alias drop: the original’s own folder isn’t recognized through a link",
+    "tests": "AliasDropTests/theItemsOwnFolder"
+  },
+  {
+    "file": "Strata/Transfers/AliasMaker.swift",
+    "find": "keepsExtension = !besideOriginal && (kind.isDirectory != true || kind.isPackage == true)",
+    "replace": "keepsExtension = !besideOriginal",
+    "rule": "Alias drop: a number splits the name of a folder with a dot",
+    "tests": "AliasDropTests/anAliasIsNamed"
+  },
+  {
+    "file": "Strata/Queue/FileCommands.swift",
+    "find": "        let urls = made.map(\\.url), landed",
+    "replace": "        if let failure { throw failure }\n        let urls = made.map(\\.url), landed",
+    "rule": "Alias drop: a drop stopped halfway leaves aliases History doesn’t know",
+    "tests": "TransferTests/aliasesKeepTheIdentity"
+  },
+  {
+    "file": "Strata/Queue/FileCommands.swift",
+    "find": "for alias in made { landed.set(alias.identity, at: alias.url) }",
+    "replace": "landed.record(urls)",
+    "rule": "Alias drop: ownership is read again after the drop",
+    "tests": "TransferTests/aliasesKeepTheIdentity"
+  },
+  {
+    "file": "Strata/Browser/LocalFileCommands.swift",
+    "find": "guard !Task.isCancelled, let context, context.navigationRevision == revision else { return }\n                Self.show(made",
+    "replace": "guard !Task.isCancelled, let context else { return }\n                Self.show(made",
+    "rule": "Alias drop: finished aliases are selected in a later visit",
+    "tests": "LocalFileCommandsTests/finishedAliases"
+  },
+  {
+    "file": "Strata/Browser/LocalFileCommands.swift",
+    "find": "guard !Task.isCancelled, !(error is CancellationError), let context, context.navigationRevision == revision else { return }",
+    "replace": "guard !Task.isCancelled, !(error is CancellationError), let context else { return }",
+    "rule": "Alias drop: an error is shown in a later visit",
+    "tests": "LocalFileCommandsTests/finishedAliases"
+  },
+  {
+    "file": "Strata/Queue/TransferJob.swift",
+    "find": "items[index].expected = item.expected ?? identity",
+    "replace": "items[index].expected = item.expected",
+    "rule": "Queued move: a conflict or disk wait lets a replacement take the selected file’s place",
+    "tests": "TransferTests/aMoveWaitingForAConflict|TransferTests/retryingAMoveAfterItsDestination"
+  },
+  {
+    "file": "Strata/Transfers/AliasDestination.swift",
+    "find": "!ReadOnlyCopies.contains(resolved, copies: copies)",
+    "replace": "true",
+    "rule": "Alias drop: the destination resolves into a protected provider",
+    "tests": "AliasDropTests/aliasCreationChecks"
+  },
+  {
+    "file": "Strata/Transfers/AliasDestination.swift",
+    "find": "guard RealPath.of(folder.path).utf8.elementsEqual(resolved.path.utf8) else { throw FileIdentity.Mismatch() }",
+    "replace": "",
+    "rule": "Alias drop: a changed link redirects the second alias",
+    "tests": "TransferTests/redirectingAnAlias"
+  },
+  {
+    "file": "Strata/Transfers/AliasDestination.swift",
+    "find": "defer { scratch.withDescriptor { ChosenFile.removeCreatedEntry($0, named: name, in: parent) } }",
+    "replace": "defer { scratch.withDescriptor { unlinkat($0, \"alias\", 0); ChosenFile.removeCreatedEntry($0, named: name, in: parent) } }",
+    "rule": "Alias drop: cleanup removes an unowned file at the staging name",
+    "tests": "TransferTests/aliasCleanupLeaves"
+  },
+  {
+    "file": "Strata/Transfers/AliasDestination.swift",
+    "find": "O_CREAT | O_EXCL | O_RDWR",
+    "replace": "O_CREAT | O_RDWR",
+    "rule": "Alias drop: the second write takes an occupied staging name",
+    "tests": "TransferTests/aliasCleanupLeaves"
+  },
+  {
+    "file": "Strata/Transfers/AliasMaker.swift",
+    "find": "guard plan.source.isCurrent else { throw FileIdentity.Mismatch() }",
+    "replace": "",
+    "rule": "Alias drop: a replacement original is used after a previous alias",
+    "tests": "TransferTests/replacingAnOriginalAfter"
+  },
+  {
+    "file": "Strata/Transfers/AliasMaker.swift",
+    "find": "return (made, error)",
+    "replace": "return ([], error)",
+    "rule": "Alias drop: a cancelled batch hides its completed aliases from History",
+    "tests": "TransferTests/cancellationAfterOneAlias"
+  },
+  {
+    "file": "Strata/Transfers/AliasDestination.swift",
+    "find": "try URL.writeBookmarkData(bookmark, to: file)",
+    "replace": "throw CocoaError(.fileWriteUnknown)",
+    "rule": "Alias drop: the descriptor write never produces a usable alias",
+    "tests": "AliasDropTests/anAliasOnAnotherDisk"
+  },
+  {
+    "file": "Strata/Queue/TransferJob.swift",
+    "find": "(!requiresRecordedIdentity || item.expected != nil), ",
+    "replace": "",
+    "rule": "Queued move: a missing entry in a supplied selection permits a move",
+    "tests": "TransferTests/aMoveWithMissingOwnership"
+  },
+  {
+    "file": "Strata/Views/FileDragOffer.swift",
+    "find": "        if let serverOwner, serverOwner != copies.remoteCopies.ownerID { return mask.intersection(.copy) }\n",
+    "replace": "",
+    "rule": "Drop ownership: a server rename permission becomes a local move in a different window",
+    "tests": "BrowserCopyProviderTests/aServerDragKeepsItsOwner|BrowserCopyProviderTests/everyFileView"
+  },
+  {
+    "file": "Strata/Views/FileDragOffer.swift",
+    "find": "        guard !urls.isEmpty else { self.init([]); return }\n",
+    "replace": "",
+    "rule": "Drop ownership: a view restores a move without recognizing its files",
+    "tests": "DropTests/aViewMustRecognize"
+  },
+  {
+    "file": "Strata/Views/FileDragOffer.swift",
+    "find": "guard keys.contains(.command) || native.contains(.move),",
+    "replace": "guard command || native.contains(.move),",
+    "rule": "Drop ownership: an alias bypasses a copy-only view",
+    "tests": "DropTests/aViewMustRecognize"
+  },
+  {
+    "file": "Strata/Window/ShelfPanel.swift",
+    "find": "outgoing ?? FileDragPermissions(pasteboard, copies: activeCopies)",
+    "replace": "FileDragPermissions(pasteboard, copies: activeCopies)",
+    "rule": "Drop ownership: a change of window upgrades a copy-only Shelf drag",
+    "tests": "AsyncActionContextTests/containerStoresAndProblemNotices"
+  },
+  {
+    "file": "Strata/Sidebar/SidebarFileDrops.swift",
+    "find": "        guard allowsTrash(info) else { return [] }\n",
+    "replace": "",
+    "rule": "Drop ownership: Trash offers deletion when the keys request an alias",
+    "tests": "TransferContextTests/bothSidebarModesRefuseAlias"
+  },
+  {
+    "file": "Strata/Sidebar/FolderTreeController.swift",
+    "find": "guard fileDrops.allowsTrash(info), ",
+    "replace": "guard ",
+    "rule": "Drop ownership: the folder tree accepts an alias request on Trash",
+    "tests": "TransferContextTests/bothSidebarModesRefuseAlias"
+  },
+  {
+    "file": "Strata/Sidebar/SidebarViewController.swift",
+    "find": "guard fileDrops.allowsTrash(info), ",
+    "replace": "guard ",
+    "rule": "Drop ownership: Places accepts an alias request on Trash",
+    "tests": "TransferContextTests/bothSidebarModesRefuseAlias"
+  },
+  {
+    "file": "Strata/Views/FileDrop.swift",
+    "find": "action: action, expected: expected",
+    "replace": "action: action, expected: nil",
+    "rule": "Drop ownership: a replacement after the drag preview is passed to the queue",
+    "tests": "TransferContextTests/aMoveFromAPaneOrSidebar"
+  },
+  {
+    "file": "Strata/Browser/LocalFileCommands.swift",
+    "find": "guard !Task.isCancelled, !(error is CancellationError), let context, context.navigationRevision == revision else { return }",
+    "replace": "guard let context, context.navigationRevision == revision else { return }",
+    "rule": "Drop ownership: cancelling alias creation displays a failure",
+    "tests": "LocalFileCommandsTests/cancellingAliasWork"
+  },
+  {
+    "file": "Strata/Browser/LocalFileCommands.swift",
+    "find": "context.commandWork = Task { [weak context, files] in",
+    "replace": "context.commandWork = Task { [context = Optional(context), files] in",
+    "rule": "Drop ownership: alias creation retains its pane",
+    "tests": "LocalFileCommandsTests/anAcceptedAliasRetains"
+  },
+  {
+    "file": "Strata/Views/DragFacts.swift",
+    "find": "active = active.filter { $0.value.drag != nil && $0.value.drag !== info }",
+    "replace": "active.removeAll()",
+    "rule": "Drop ownership: a second drag discards the first drag’s keys and selection",
+    "tests": "DropTests/interleavedDrags|TransferContextTests/aMoveFromAPaneOrSidebar"
+  },
+  {
+    "file": "Strata/Views/DragFacts.swift",
+    "find": "active = active.filter { $0.value.drag != nil && $0.value.drag !== info }",
+    "replace": "",
+    "rule": "Drop ownership: finished drags keep their reads forever",
+    "tests": "DropTests/interleavedDrags"
+  },
+  {
+    "file": "Strata/Views/DragFacts.swift",
+    "find": "private weak var drag: NSDraggingInfo?",
+    "replace": "private var drag: NSDraggingInfo?",
+    "rule": "Drop ownership: keeping a displayed operation retains its source and pasteboard",
+    "tests": "DropTests/theDisplayedOfferDoesNotKeep"
+  },
+  {
+    "file": "Strata/Transfers/AliasMaker.swift",
+    "find": "            if let expected, expected.sources[item.lexicallyStandardized.path] != source.identity { throw FileIdentity.Mismatch() }\n",
+    "replace": "",
+    "rule": "Drop destination: alias creation accepts a new file under the chosen name",
+    "tests": "TransferContextTests/aDropNeverUsesAReplacement"
+  },
+  {
+    "file": "Strata/Transfers/AliasDestination.swift",
+    "find": "        if let expected, directory.original != expected { throw FileIdentity.Mismatch() }\n",
+    "replace": "",
+    "rule": "Drop destination: alias creation accepts a new folder at the chosen path",
+    "tests": "TransferContextTests/aDropNeverUsesAReplacement"
+  },
+  {
+    "file": "Strata/Queue/TransferJob.swift",
+    "find": "        if let expected = item.expectedFolder, destination != expected {\n            return fail(index, TransferEngine.changedSince)\n        }\n",
+    "replace": "",
+    "rule": "Drop destination: planning adopts a new folder after the preview",
+    "tests": "TransferContextTests/aDropNeverUsesAReplacement|TransferTests/aMoveWaitingForOneConflict"
+  },
+  {
+    "file": "Strata/Transfers/TransferEngine.swift",
+    "find": "                guard FileIdentity.read(folder) == expected else { return false }\n",
+    "replace": "",
+    "rule": "Drop destination: a second item follows a redirected folder during another item’s conflict",
+    "tests": "TransferTests/aMoveWaitingForOneConflict"
+  },
+  {
+    "file": "Strata/Queue/TransferJob.swift",
+    "find": "        if mode == .move { items[index].expectedFolder = destination }\n",
+    "replace": "",
+    "rule": "Drop destination: an item without a name conflict forgets its destination while waiting",
+    "tests": "TransferTests/aMoveWaitingForOneConflict"
+  },
+  {
+    "file": "Strata/Sidebar/SidebarFileDrops.swift",
+    "find": " && !offer.operations(in: files.copies).isDisjoint(with: [.move, .delete])",
+    "replace": "",
+    "rule": "Drop ownership: Trash ignores a copy-only offer",
+    "tests": "TransferContextTests/bothSidebarModesRefuseAlias"
+  },
+  {
+    "file": "Strata/Views/DragFacts.swift",
+    "find": "        active[info.draggingSequenceNumber] = nil\n",
+    "replace": "",
+    "rule": "Drop ownership: ending a native drag retains the last disk reads",
+    "tests": "FileOutlineViewDragTests/nativeDragEnd"
+  },
+  {
+    "file": "Strata/Views/DragFacts.swift",
+    "find": "active[info.draggingSequenceNumber] = nil",
+    "replace": "active.removeAll()",
+    "rule": "Drop ownership: ending a native drag discards another sequence",
+    "tests": "FileOutlineViewDragTests/nativeDragEnd"
+  },
+  {
+    "file": "Strata/Sidebar/SidebarFileDrops.swift",
+    "find": "guard let self, self.generation == generation, !Task.isCancelled,",
+    "replace": "guard let self, !Task.isCancelled,",
+    "rule": "Drop ownership: stopping a sidebar during History registration still presents a late alias failure",
+    "tests": "TransferTests/aSidebarStoppedWhileLogging"
   }
 ]

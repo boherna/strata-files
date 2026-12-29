@@ -59,7 +59,8 @@ struct CopyListingsTests {
     @Test func invalidationIncludesDescendantsButNeverLookalikesOrOtherCopies() async throws {
         for cached in [false, true] {
             var listings = CopyListings()
-            let keys = ["/copy/a", "/copy/a/child", "/copy/ab", "/copy/a.txt", "/other/a"]
+            let affected = ["/copy/a", "/copy/a/child", "/copy/a/\u{301}child"]
+            let keys = affected + ["/copy/ab", "/copy/a.txt", "/other/a"]
             let requests = try keys.map { key in try #require(listings.request(for: key, now: instant) { task(10) }) }
             if cached {
                 for (index, key) in keys.enumerated() {
@@ -73,10 +74,10 @@ struct CopyListingsTests {
                 if !cached {
                     let fresh = try await requests[index].task.value
                     let retry = listings.finish(requests[index], for: key, freshFor: fresh, now: instant)
-                    #expect(retry == (index < 2), "\(key)")
+                    #expect(retry == affected.contains(key), "\(key)")
                 }
                 let next = listings.request(for: key, now: instant) { task(10) }
-                #expect((next != nil) == (index < 2), "\(key), cached: \(cached)")
+                #expect((next != nil) == affected.contains(key), "\(key), cached: \(cached)")
                 if let next { _ = try await next.task.value }
             }
         }
@@ -159,7 +160,11 @@ struct CopyListingsTests {
         let clock = TestClock()
         let files = ContainerFiles(copies: copies, now: clock.now, readListing: { source, path in
             #expect(source.id == container.id && path == "/")
-            return ContainerListingResult(entries: await replies.list(), contents: [:], freshFor: 15)
+            let entries = await replies.list()
+            if entries == [after] {
+                #expect(!FileManager.default.fileExists(atPath: top.appending(path: before.name).path))
+            }
+            return ContainerListingResult(entries: entries, contents: [:], freshFor: 15)
         })
         let reading = Task { await files.refresh(top) }
         await replies.waitUntilStarted()
@@ -188,7 +193,8 @@ struct CopyListingsTests {
         #expect(tree.snapshot() == ["untouched.txt"])
     }
 
-    @Test func discardingAContainerCopyDrainsItsListingBeforeRemovingIt() async throws {
+    @Test(arguments: [true, false])
+    func discardingAContainerCopyDrainsItsListingBeforeRemovingIt(fails: Bool) async throws {
         let tree = try TestTree("untouched.txt"), cache = try TestTree()
         let copies = ContainerCopyStore(root: cache.url("Containers"))
         let engine = ContainerEngine(socket: tree.url("absent-engine.sock").path, name: "Fixture", apiVersion: "1.41")
@@ -202,12 +208,15 @@ struct CopyListingsTests {
         let item = ListedEntry(name: "late.txt", kind: .file, size: 10, mode: 0o600, modified: nil, linkTarget: "")
         let replies = ListingReplies(next: [item])
         defer { Task { await replies.finish([]) } }
+        let problems = CopyListingProblems(root: copies.root)
         let files = ContainerFiles(copies: copies, readListing: { _, _ in
-            ContainerListingResult(entries: await replies.list(), contents: [:], freshFor: 15)
+            let entries = await replies.list()
+            if fails { throw CocoaError(.fileReadUnknown) }
+            return ContainerListingResult(entries: entries, contents: [:], freshFor: 15)
         })
         let reading = Task { await files.refresh(top) }
         await replies.waitUntilStarted()
-        await files.invalidate(top)
+        if !fails { await files.invalidate(top) }
         var removed = false
         let removing = Task { await files.discard(top); removed = true }
         while !(await files.closing.contains(top.standardizedFileURL.path)) && !removed { await Task.yield() }
@@ -216,6 +225,7 @@ struct CopyListingsTests {
         await reading.value
         await removing.value
         #expect(await replies.calls == 1)
+        #expect(problems.count == 0)
         #expect(!FileManager.default.fileExists(atPath: top.path))
         #expect(tree.snapshot() == ["untouched.txt"])
     }

@@ -32,9 +32,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     let imageComparison = ImageComparisonPanel()
     let services: BrowserServices
     private(set) lazy var navigationGestures = BrowserNavigation(owner: self)
-    /// The window's sides, left then right, each with its tabs. Changed only by toggling Dual Pane and the tab steps.
+    /// The window's sides, left then right, each with its tabs.
     var sides: [PaneSide]
+    private var isChangingSides = false
     var tabDrag: PaneTabDrag?
+    var tabFileDrag: TabFileDrag?
     /// The panes on show, left then right.
     var panes: [Pane] { sides.map(\.pane) }
     /// Every tab of every side, on show or not.
@@ -119,7 +121,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     private func setUpToolbar(in window: BrowserWindow) {
         let toolbar = NSToolbar(identifier: services.preferences.domainName + ".main")
         toolbar.delegate = self
-        toolbarCustomization = BrowserToolbar(toolbar, preferences: services.preferences, window: window)
+        toolbarCustomization = BrowserToolbar(toolbar, services: services, window: window)
     }
 
     private func wireBars() {
@@ -163,6 +165,15 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(cloudStatusChanged), name: .cloudStatusChanged,
                                                object: services.cloud)
         NotificationCenter.default.addObserver(self, selector: #selector(containerCopyProblem(_:)), name: .containerCopyProblem, object: nil)
+    }
+
+    private func stopObservingChanges() {
+        responderObservation = nil
+        inspectorObservation = nil
+        services.preferences.notifications.removeObserver(self)
+        services.remote.notifications.removeObserver(self)
+        services.workspaceNotifications.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
     }
 
     /// Clicking into a pane gives it focus, and the Inspector refreshes when it's shown again.
@@ -227,7 +238,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         pane.host.onActivate = { [weak self, weak pane] in
             guard let self, let pane else { return }
             activate(pane)
-            window?.makeFirstResponder(pane.browser.focusView)
+            pane.browser.focus(in: window)
         }
         pane.host.pathBar.onActivate = { [weak self, weak pane] in
             guard let self, let pane else { return }
@@ -237,11 +248,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             guard let self, let pane else { return }
             activate(pane)
             go(.folder(url.lexicallyStandardized), in: pane, select: select)
-            window?.makeFirstResponder(pane.browser.focusView)
+            pane.browser.focus(in: window)
         }
         pane.host.pathBar.onFinishEditing = { [weak self, weak pane] in
             guard let self, let pane else { return }
-            window?.makeFirstResponder(pane.browser.focusView)
+            pane.browser.focus(in: window)
         }
         let tab: () -> Bool = { [weak self] in
             guard let self, isDualPane else { return false }
@@ -254,6 +265,16 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: - Panes
 
+    var canChangeSides: Bool { !isClosed && !isChangingSides }
+
+    /// AppKit can call back into the window while its split view and the order used by Compare disagree.
+    func changeSides(_ change: () -> Void) {
+        guard canChangeSides else { return }
+        isChangingSides = true
+        defer { isChangingSides = false }
+        change()
+    }
+
     @objc func toggleDualPane(_ sender: Any?) {
         toggleDualPane(at: nil)
     }
@@ -265,9 +286,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc func focusOtherPane(_ sender: Any?) {
-        guard let other = panes.first(where: { $0 !== pane }) else { return }
+        guard canChangeSides, let other = panes.first(where: { $0 !== pane }) else { return }
         activate(other)
-        window?.makeFirstResponder(other.browser.focusView)
+        other.browser.focus(in: window)
     }
 
     /// Both panes' folders, left then right, when two panes each show a folder and neither is inside the other as
@@ -288,13 +309,18 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         return pair
     }
 
+    private var canComparePanes: Bool {
+        guard canChangeSides, let window else { return false }
+        return window.attachedSheet == nil
+    }
+
     @objc func compareImages(_ sender: Any?) {
-        guard !isClosed, window?.attachedSheet == nil, let pair = ImageComparisonPanel.Pair(panes: panes) else { return }
+        guard canComparePanes, let pair = ImageComparisonPanel.Pair(panes: panes) else { return }
         imageComparison.show(pair, from: browser.focusView, services: services)
     }
 
     @objc func compareSelectedFiles(_ sender: Any?) {
-        guard !isClosed, let window, window.attachedSheet == nil, let pair = SelectedFilePair(panes: panes) else { return }
+        guard canComparePanes, let pair = SelectedFilePair(panes: panes) else { return }
         if let captured = (sender as? NSMenuItem)?.representedObject as? SelectedFilePair, captured != pair { return }
         let sheet = SelectedFilesController(pair: pair, preferences: services.preferences)
         selectedFilesSheet = sheet
@@ -327,7 +353,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// View ▸ Compare with Other Pane: what differs between the two folders, and a sync.
     @objc func compareWithOtherPane(_ sender: Any?) {
-        guard let window, window.attachedSheet == nil else { return }
+        guard canComparePanes, let window else { return }
         if let pair = publishPair {
             let sheet = SFTPPublishController(pair: pair, files: services.remote.files, hidden: services.preferences.showHidden)
             publishSheet = sheet
@@ -588,7 +614,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func focusList() {
-        window?.makeFirstResponder(browser.focusView)
+        browser.focus(in: window)
     }
 
     private func setSearchField(_ text: String) {
@@ -815,6 +841,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if let drag = tabFileDrag { endTabPreview(drag: drag.sequence) }
         services.windowSession.windowWillClose(self)
         return true
     }
@@ -826,10 +853,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         selectedFilesSheet?.stop()
         imageComparison.close()
         guard !isClosed else { return }
+        if let drag = tabFileDrag { endTabPreview(drag: drag.sequence) }
         services.windowSession.windowWillClose(self)
         navigationGestures.cancel()
         cancelHiddenSideRestore()
         isClosed = true
+        stopObservingChanges()
+        pathBar.stopBackgroundWork()
         split.sidebar.stopBackgroundWork()
         split.inspector.stopPreviewing()
         stopClipboardMonitoring()
@@ -988,6 +1018,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 extension BrowserWindowController: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
+        case #selector(performCustomAction(_:)):
+            guard let id = services.shortcuts.registeredAction(item) else { return false }
+            return actionBrowser?.canRunAction(id) == true
+        case #selector(manageActionCommands(_:)): return !isClosed && window?.attachedSheet == nil
         case #selector(syncViewMode(_:)):
             item.state = item.tag == browser.effectiveMode.rawValue ? .on : .off
             return BrowserViewMode(rawValue: item.tag).map(browser.supportsMode) ?? false
@@ -995,19 +1029,21 @@ extension BrowserWindowController: NSMenuItemValidation {
         case #selector(goForward(_:)): return pane.history.canGo(.forward)
         case #selector(toggleDualPane(_:)):
             item.state = isDualPane ? .on : .off
-            return true
+            return canChangeSides
         case #selector(toggleFolderTree(_:)):
             item.state = services.preferences.sidebarShowsTree ? .on : .off
             return true
         case #selector(focusOtherPane(_:)):
-            return isDualPane
+            return isDualPane && canChangeSides
+        case #selector(swapPanes(_:)):
+            return isDualPane && canChangeTabs
         case #selector(showGitChanges(_:)): return canShowGitChanges(item)
         case #selector(compareSelectedFiles(_:)):
-            return !isClosed && window?.attachedSheet == nil && SelectedFilePair(panes: panes) != nil
+            return canComparePanes && SelectedFilePair(panes: panes) != nil
         case #selector(compareImages(_:)):
-            return !isClosed && window?.attachedSheet == nil && ImageComparisonPanel.Pair(panes: panes) != nil
+            return canComparePanes && ImageComparisonPanel.Pair(panes: panes) != nil
         case #selector(compareWithOtherPane(_:)):
-            return paneFolders != nil || publishPair != nil
+            return canComparePanes && (paneFolders != nil || publishPair != nil)
         case #selector(ejectVolume(_:)):
             return !ejectTargets.isEmpty
         case #selector(askStrata(_:)):

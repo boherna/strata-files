@@ -6,6 +6,7 @@
     "Da1m0s"
   ],
   "strings": {
+    " alias": " псевдоним",
     " copy": " копия",
     " copy %@": " копия %@",
     "%@ (%lld bytes)": {
@@ -716,6 +717,7 @@
     "as Icons": "Значками",
     "as List": "Списком",
     "Ascending": "По возрастанию",
+    "Ask before running custom actions": "Запрашивать подтверждение перед запуском пользовательских действий",
     "Ask Strata Files": "Спросить Strata Files",
     "Ask Strata Files: describe a bulk change": "Спросить Strata Files: опишите массовое изменение",
     "Ask Strata Files…": "Спросить Strata Files…",
@@ -1414,6 +1416,7 @@
     "macOS does not allow this system item to be moved to Trash or deleted.": "macOS не позволяет переместить этот системный объект в Корзину или удалить его.",
     "macOS protects the Trash. Turn on Strata Files in Privacy & Security ▸ Full Disk Access.": "macOS защищает Корзину. Включите Strata Files в разделе «Конфиденциальность и безопасность» ▸ «Доступ ко всему диску».",
     "macOS protects this location. Give Strata Files Full Disk Access to browse it.": "macOS защищает это место. Чтобы просматривать его, предоставьте Strata Files доступ ко всему диску.",
+    "Make Alias": "Создать псевдоним",
     "Manage Actions…": "Управление действиями…",
     "Manage Connections…": "Управлять подключениями…",
     "Markup": "Разметка",
@@ -2070,10 +2073,12 @@
     "Storyboard unavailable": "Раскадровка недоступна",
     "Strata Files": "Strata Files",
     "Strata Files can do these without it": "Вот что Strata Files может сделать без него",
+    "Strata Files can’t access the Trash on this disk.": "У Strata Files нет доступа к Корзине на этом диске.",
     "Strata Files can’t keep a recovery copy here. Replacing this file can’t be undone.": "Strata Files не может сохранить здесь копию для восстановления. Замену этого файла нельзя будет отменить.",
     "Strata Files can’t read this app’s information.": "Strata Files не может прочитать информацию об этой программе.",
     "Strata Files can’t read this folder": "Strata Files не может прочитать эту папку",
     "Strata Files can’t tell how it’s updated.": "Strata Files не может определить, как обновляется эта программа.",
+    "Strata Files can’t undo changes made by custom actions.": "Strata Files не может отменить изменения, внесённые пользовательскими действиями.",
     "Strata Files connects to SMB, AFP, NFS and WebDAV (https://) servers, not “%@://”.": "Strata Files подключается к серверам SMB, AFP, NFS и WebDAV (https://), но не «%@://».",
     "Strata Files couldn’t list the containers on %@.": "Strata Files не удалось получить список контейнеров (%@).",
     "Strata Files couldn’t open its data folder.": "Не удалось открыть папку данных Strata Files.",
@@ -2114,6 +2119,8 @@
     "Summarize Again": "Составить сводку заново",
     "Summary": "Сводка",
     "Svelte component": "Компонент Svelte",
+    "Swap Panes": "Поменять панели местами",
+    "Swap the two panes": "Поменять две панели местами",
     "Sync": "Синхронизировать",
     "Sync %@": "Синхронизация: %@",
     "Sync %lld Items": {

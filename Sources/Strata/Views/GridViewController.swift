@@ -186,6 +186,8 @@ final class GridViewController: NSViewController, FileItemCollection, FileCollec
         collectionView.selectionIndexPaths.compactMap(entryIndex).sorted()
     }
 
+    var selectedItemCount: Int { collectionView.selectionIndexPaths.count }
+
     var selectedEntries: [FileEntry] {
         selectedIndexes.compactMap { entries.indices.contains($0) ? entries[$0] : nil }
     }
@@ -383,7 +385,7 @@ final class GridViewController: NSViewController, FileItemCollection, FileCollec
         guard let index = layout.index(at: point) else { return .background }
         guard entries.indices.contains(index), let path = sections.path(for: index),
               let item = collectionView.item(at: path) as? GridItem,
-              item.entry?.fileViewKey == entries[index].fileViewKey else { return .unavailable }
+              item.entry == entries[index] else { return .unavailable }
         return item.itemView.covers(item.itemView.convert(point, from: collectionView)) ? .file(index, path) : .background
     }
 
@@ -408,10 +410,7 @@ final class GridViewController: NSViewController, FileItemCollection, FileCollec
             collectionView.selectionIndexPaths = []
             lead = nil
         }
-        reportSelection()
-        // Report synchronously too, so the browser builds the menu for the new selection.
-        selectionReports.now()
-        return fileDelegate?.contextMenu(for: self, background: background)
+        return contextMenuForSelection(background: background)
     }
 
     func handleKey(_ key: FileViewKey) -> Bool {

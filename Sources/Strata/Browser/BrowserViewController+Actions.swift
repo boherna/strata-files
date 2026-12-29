@@ -164,11 +164,18 @@ extension BrowserViewController {
         cell.updateName(node.entry.listName(showingExtension: preferences.showListNameExtensions))
     }
 
+    func stopObservingChanges() {
+        preferences.notifications.removeObserver(self)
+        services.clipboard.notifications.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
+    }
+
     func stopBackgroundWork() {
+        stopObservingChanges()
+        springLoader.cancel()
+        columnFit.close()
         folderOptions?.detach(self)
         cancelPendingActions()
-        NotificationCenter.default.removeObserver(self, name: ServerCommands.FolderChange.notification, object: services.transfers)
-        NotificationCenter.default.removeObserver(self, name: .cloudStatusChanged, object: services.cloud)
         closeAccountBrowser(restorePresentation: false)
         requestedDiskUsage = false
         treemapController?.onCalculateSizes = nil
@@ -177,8 +184,9 @@ extension BrowserViewController {
         expandedWatches.removeAll()
         watching.stop()
         loading.invalidate()
-        sizer.cancelPending()
-        mediaInfo.cancelPending()
+        sizer.onUpdate = nil
+        mediaInfo.onUpdate = nil
+        cancelMetadataReads()
         columnController?.stopBackgroundWork()
         galleryController?.stopBackgroundWork()
     }
@@ -563,8 +571,12 @@ extension BrowserViewController {
 
     /// Copies and moves go through the transfer queue: progress, pause, conflicts asked up front, undo.
     func transfer(_ urls: [URL], into target: URL, move: Bool) {
+        transfer(urls, into: target, move: move, expected: nil)
+    }
+
+    func transfer(_ urls: [URL], into target: URL, move: Bool, expected: TransferSelection?) {
         if services.remote.copies.contains(target) { return serverCommands.copy(urls, into: target, move: move) }
-        localCommands.transfer(urls, into: target, move: move)
+        localCommands.transfer(urls, into: target, move: move, expected: expected)
     }
 
     func performAsync(_ body: @escaping () async throws -> Void) {

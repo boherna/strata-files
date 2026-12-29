@@ -7,6 +7,7 @@
     "other"
   ],
   "strings": {
+    " alias": " alias",
     " copy": " salinan",
     " copy %@": " salinan %@",
     "%@ (%lld bytes)": {
@@ -444,6 +445,7 @@
     "as Icons": "sebagai Ikon",
     "as List": "sebagai Daftar",
     "Ascending": "Menaik",
+    "Ask before running custom actions": "Tanya sebelum menjalankan tindakan khusus",
     "Ask Strata Files": "Tanya Strata Files",
     "Ask Strata Files: describe a bulk change": "Tanya Strata Files: jelaskan perubahan massal",
     "Ask Strata Files…": "Tanya Strata Files…",
@@ -1085,6 +1087,7 @@
     "macOS does not allow this system item to be moved to Trash or deleted.": "macOS tidak mengizinkan item sistem ini dipindahkan ke Tong Sampah atau dihapus.",
     "macOS protects the Trash. Turn on Strata Files in Privacy & Security ▸ Full Disk Access.": "macOS melindungi Tong Sampah. Aktifkan Strata Files di Privasi & Keamanan ▸ Akses Disk Penuh.",
     "macOS protects this location. Give Strata Files Full Disk Access to browse it.": "macOS melindungi lokasi ini. Berikan Akses Disk Penuh kepada Strata Files untuk menelusurinya.",
+    "Make Alias": "Buat Alias",
     "Manage Actions…": "Kelola Tindakan…",
     "Manage Connections…": "Kelola Koneksi…",
     "Markup": "Markah",
@@ -1678,10 +1681,12 @@
     "Storyboard unavailable": "Papan cerita tidak tersedia",
     "Strata Files": "Strata Files",
     "Strata Files can do these without it": "Strata Files dapat melakukan ini tanpa Apple Intelligence",
+    "Strata Files can’t access the Trash on this disk.": "Strata Files tidak dapat mengakses Tong Sampah di disk ini.",
     "Strata Files can’t keep a recovery copy here. Replacing this file can’t be undone.": "Strata Files tidak dapat menyimpan salinan pemulihan di sini. Penggantian file ini tidak dapat diurungkan.",
     "Strata Files can’t read this app’s information.": "Strata Files tidak dapat membaca informasi app ini.",
     "Strata Files can’t read this folder": "Strata Files tidak dapat membaca folder ini",
     "Strata Files can’t tell how it’s updated.": "Strata Files tidak dapat menentukan cara memperbarui app ini.",
+    "Strata Files can’t undo changes made by custom actions.": "Strata Files tidak dapat mengurungkan perubahan yang dibuat oleh tindakan khusus.",
     "Strata Files connects to SMB, AFP, NFS and WebDAV (https://) servers, not “%@://”.": "Strata Files mendukung server SMB, AFP, NFS, dan WebDAV (https://). “%@://” tidak didukung.",
     "Strata Files couldn’t list the containers on %@.": "Strata Files tidak dapat menampilkan daftar kontainer di %@.",
     "Strata Files couldn’t open its data folder.": "Strata Files tidak dapat membuka folder datanya.",
@@ -1713,6 +1718,8 @@
     "Summarize Again": "Ringkas Lagi",
     "Summary": "Ringkasan",
     "Svelte component": "Komponen Svelte",
+    "Swap Panes": "Tukar Panel",
+    "Swap the two panes": "Tukar posisi kedua panel",
     "Sync": "Selaraskan",
     "Sync %@": "Selaraskan %@",
     "Sync %lld Items": {

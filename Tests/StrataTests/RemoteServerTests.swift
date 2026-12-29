@@ -40,6 +40,19 @@ struct RemoteServerTests {
         #expect(parsed("ho st") == nil)
     }
 
+    @Test func sftpPassesTheDecodedLoginAsOneSSHArgument() throws {
+        let address = "sftp://dev%40example.com@build-alias:2222/srv"
+        let saved = try RemoteServer.sftpProfile(address: address, name: "Build", startFolder: "", editing: nil, saved: [])
+        #expect(saved.address == address)
+        #expect(saved.user == "dev@example.com" && saved.host == "build-alias" && saved.path == "/srv")
+        #expect(saved.sshArguments.suffix(6) == ["-l", "dev@example.com", "-s", "--", "build-alias", "sftp"])
+        #expect(saved.terminalScript(path: "/srv").contains("'-l' 'dev@example.com' '--' 'build-alias'"))
+        for typed in [saved.address, "dev@example.com@build-alias:2222/srv", "ssh://dev%40example.com@build-alias:2222/srv"] {
+            let reopened = try RemoteServer.sftpProfile(address: typed, name: "", startFolder: "", editing: nil, saved: [saved])
+            #expect(reopened == saved)
+        }
+    }
+
     @Test func theHostComesAfterTheEndOfOptions() throws {
         let server = try #require(parsed("sftp://deploy@web-1:2222/srv"))
         let arguments = server.sshArguments
@@ -77,6 +90,48 @@ struct RemoteServerTests {
         #expect(RemoteServer.isValidBucket("logs.example.com"))
         #expect(!RemoteServer.isValidBucket("a..b"))
         #expect(!RemoteServer.isValidBucket("ab"))
+    }
+
+    @Test(arguments: ["tid_Ab19", "tid_exampleKey_123", "tid_" + String(repeating: "a", count: 124),
+                      "user@example.com", "build+docs@example-team.org"])
+    func s3PreservesTheAccessKeyIDInDownloadLinks(_ key: String) throws {
+        let server = s3Server(accessKeyID: key)
+        #expect(server.validate() == nil)
+        let client = try S3Client(server: server, secret: "test-only")
+        defer { client.close() }
+        let link = try client.downloadLink(for: "report.txt", expires: 60, date: Date(timeIntervalSince1970: 0))
+        let fields = try #require(URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(fields.first { $0.name == "X-Amz-Credential" }?.value == key + "/19700101/auto/s3/aws4_request")
+    }
+
+    @Test(arguments: ["s3.amazonaws.com", "S3.EU-WEST-1.AMAZONAWS.COM.", "s3-us-west-2.amazonaws.com",
+                      "s3.dualstack.us-east-1.amazonaws.com", "s3.cn-north-1.amazonaws.com.cn"])
+    func amazonS3NeedsAnAccessKeyIDInsteadOfAnIAMUserName(_ host: String) {
+        var server = s3Server(accessKeyID: "user@example.com")
+        server.host = host
+        #expect(server.validate() == .accessKey)
+        server.accessKeyID = "AKIAIOSFODNN7EXAMPLE"
+        #expect(server.validate() == nil)
+    }
+
+    @Test(arguments: ["s3.storage.example", "ec2-1-2-3-4.eu-west-1.compute.amazonaws.com", "127.0.0.1"])
+    func aCustomS3ServiceCanUseALoginAsItsAccessKeyID(_ host: String) {
+        var server = s3Server(accessKeyID: "user@example.com")
+        server.host = host
+        #expect(server.validate() == nil)
+    }
+
+    /// The ID goes into the signed `Authorization` header, where "/", "," and "=" separate the fields.
+    @Test(arguments: ["", "tid_abc", "tid_example/key", "tid_example,key", "tid_example=key", "tid_example key",
+                      "tid_example\nkey", "tid_abc\u{0}def", "tid_exämple", "tid＿example", String(repeating: "a", count: 129),
+                      "bad@name/host", "bad@name,host", "bad@name=host", "bad@name\r\nhost", "user%40example.com"])
+    func s3RefusesWhatIsNotAnAccessKeyID(_ key: String) {
+        #expect(s3Server(accessKeyID: key).validate() == .accessKey)
+    }
+
+    private func s3Server(accessKeyID: String) -> RemoteServer {
+        RemoteServer(id: UUID().uuidString, kind: .s3, name: "b", host: "t3.storage.dev",
+                     bucket: "my-bucket", region: "auto", accessKeyID: accessKeyID)
     }
 
     @Test func addressesNeverCarryASecret() {
